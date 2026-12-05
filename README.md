@@ -76,3 +76,7 @@ Refer to the following documents for detailed plans and comparisons:
 - `FEATURE_COMPARISON.md` – Mapping between legacy apps and UnifiedScanner functionality.
 
 Contributions and feedback are welcome as we continue to expand discovery providers, fingerprinting, accessibility, and test coverage.
+
+## License and support
+
+This project is licensed under the MIT License (see LICENSE). The software is provided "as is", without warranty of any kind, including merchantability or fitness for a particular purpose. There is no guarantee of ongoing development, maintenance, or support.
