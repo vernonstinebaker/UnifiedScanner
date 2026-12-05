@@ -43,3 +43,7 @@ playground.xcworkspace/
 *.swp
 *.swo
 *~
+
+# Local signing file — machine-wide, symlinked here; never commit it
+Local.xcconfig
+**/Local.xcconfig
