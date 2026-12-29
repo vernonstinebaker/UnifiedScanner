@@ -231,13 +231,11 @@ private struct DeviceListEmptyState: View {
                 .frame(maxWidth: 280)
             if isProminent {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.accentColor)
+                    .buttonStyle(SettingsButtonStyle(isPrimary: true))
                     .padding(.top, 2)
             } else {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.bordered)
-                    .tint(Color.accentColor)
+                    .buttonStyle(SettingsButtonStyle())
             }
         }
         .padding(Theme.space(.xl))

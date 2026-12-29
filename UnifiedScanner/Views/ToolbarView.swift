@@ -23,12 +23,18 @@ struct ToolbarView {
             } label: {
                 Label(
                     isBonjourRunning.wrappedValue ? "Stop Bonjour" : "Start Bonjour",
-                    systemImage: isBonjourRunning.wrappedValue ? "wifi.slash" : "dot.radiowaves.left.and.right"
+                    systemImage: "dot.radiowaves.left.and.right"
                 )
+                .foregroundStyle(isBonjourRunning.wrappedValue ? Theme.color(.accentPrimary) : .primary)
             }
             .keyboardShortcut("b", modifiers: .command)
+            .accessibilityValue(isBonjourRunning.wrappedValue ? "Active" : "Stopped")
             #if os(macOS)
-                .help(isBonjourRunning.wrappedValue ? "Stop Bonjour (⌘B)" : "Start Bonjour (⌘B)")
+                .help(
+                    isBonjourRunning.wrappedValue
+                        ? "Bonjour active — click to stop (⌘B)"
+                        : "Start Bonjour discovery (⌘B)"
+                )
             #endif
 
             Button {

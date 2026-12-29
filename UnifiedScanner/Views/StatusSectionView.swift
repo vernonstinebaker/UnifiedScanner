@@ -40,6 +40,11 @@ final class StatusDashboardViewModel {
     }
 
     var statusItems: [StatusItem] {
+        if isOffline {
+            return [
+                StatusItem(id: "wifi", icon: "wifi.slash", value: "Offline — No active network", usesMono: false)
+            ]
+        }
         #if os(macOS)
             let hostIcon = "laptopcomputer"
         #else
@@ -48,12 +53,7 @@ final class StatusDashboardViewModel {
         return [
             StatusItem(id: "network", icon: "network", value: networkProvider.networkDescription, usesMono: true),
             StatusItem(id: "ip", icon: hostIcon, value: networkProvider.ipDescription, usesMono: true),
-            StatusItem(
-                id: "wifi",
-                icon: isOffline ? "wifi.slash" : "wifi",
-                value: networkProvider.wifiDisplay,
-                usesMono: false
-            )
+            StatusItem(id: "wifi", icon: "wifi", value: networkProvider.wifiDisplay, usesMono: false)
         ]
     }
 

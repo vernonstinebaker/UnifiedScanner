@@ -64,9 +64,24 @@
     - Hardened `SummaryFooterView` backing (`bgCard.opacity(0.96)` + shadow) with full `bgRoot` fade gradient.
     - Switched macOS Settings Logging categories to a symmetrical 3×3 grid, brightened detail copy icons (`textSecondary` + `.help`), and tightened `UnifiedDeviceDetail` spacing so Open Ports peek cleanly above the fold.
 
+## Resolved in Round 4 (First-Time User & Micro-Polish Pass)
+
+18. **[UI / Copy] `PortTierEditorSheet` subtitle truncated with ellipsis at 420pt width**
+    - Shortened to `"Label and comma-separated TCP ports (1–65535)."` with `.fixedSize(horizontal: false, vertical: true)`.
+
+19. **[UI / Contrast] Inactive/offscreen macOS empty-state primary button rendered flat gray**
+    - Switched `DeviceListEmptyState` action button to `SettingsButtonStyle(isPrimary: true)` / `SettingsButtonStyle()` for crisp white-on-teal contrast everywhere.
+
+20. **[UI / Clarity] Offline status card repeated `"No active network  Not available  Offline"`; Bonjour toolbar icon switched to `wifi.slash` when active**
+    - Simplified `StatusDashboardViewModel.statusItems` to a single calm `"Offline — No active network"` pill when offline.
+    - Updated `ToolbarView` Bonjour toggle to keep `dot.radiowaves.left.and.right` (tinted `accentPrimary` when active) with `.accessibilityValue("Active"/"Stopped")` and clearer macOS help text (avoids confusing `wifi.slash`).
+
+21. **[QA / Isolation] Shared remote `iPhone 17 Pro Max` simulator collided with a concurrent session (`KnowYourTeam`) during Round 3 capture**
+    - Deleted contaminated `iphone-offline-dark.png` immediately and switched iPhone QA captures to a dedicated unused simulator UDID (`iOS 27.3` or free device).
+
 ## Open Issues
 
-18. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
+22. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
     - `UnifiedScanner.entitlements` declares `com.apple.developer.networking.multicast`, `com.apple.developer.networking.wifi-info`, `com.apple.developer.icloud-container-identifiers` (empty), and `com.apple.developer.ubiquity-kvstore-identifier`.
     - Documented in `NEEDS_HUMAN.md`; builds/tests use `CODE_SIGNING_ALLOWED=NO` until Apple Developer Portal capabilities are approved.
 

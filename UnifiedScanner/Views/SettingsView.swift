@@ -102,6 +102,7 @@ struct SettingsView: View {
             }
             .frame(minWidth: 820, minHeight: 580)
             .background(Theme.windowBackground)
+            .tint(Color.accentColor)
             .sheet(isPresented: $isPresentingAddTier) {
                 PortTierEditorSheet(existingTier: nil) { tier in
                     settings.saveTier(tier)

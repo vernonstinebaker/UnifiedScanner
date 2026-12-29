@@ -25,9 +25,10 @@ struct PortTierEditorSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(isEditing ? "Edit Port Tier" : "Add Port Tier")
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
-                Text("Specify a descriptive label and comma-separated TCP port numbers (1–65535).")
+                Text("Label and comma-separated TCP ports (1–65535).")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 8) {
