@@ -5,14 +5,14 @@
 
 | Field | Value |
 |---|---|
-| Status | `in_progress` |
-| Current phase | Phase 4: Visibility-Compliant Publishing |
-| Next step | Commit Round 5 docs/screenshots, verify remote About screenshot, push primary remote, sync GitHub mirror, refresh portfolio |
-| Last verified commit | `c483b9c` (pre-Round-5 milestone) |
+| Status | `done` |
+| Current phase | Phase 4: Visibility-Compliant Publishing (Complete) |
+| Next step | Optional human-gated items in `NEEDS_HUMAN.md` (entitlements, public `SimplePingKit` mirror, live LAN hardware QA, interactive macOS UI tests) |
+| Last verified commit | `e56d053` (screenshots commit follows) |
 | Build/Test gate | `swiftlint --strict` (0) + `swiftformat --lint` (0) + macOS Swift Testing (111/111) + iOS Sim (108/108 unit, 3/3 UI) + Release macOS/iOS Sim builds (0 Swift warnings) |
-| Last verification | 2026-12-29: Round 5 verified `ProcessInfoPlistFile` → `Inject Git Version` ordering and matching version stamps on macOS & iOS Simulator |
-| Files currently dirty | Round 5 `project.xcproj` dependency fix + docs + `docs/screenshots/` |
-| Blockers | Multicast/iCloud entitlements on wildcard Mac profile; interactive macOS UI tests over SSH (both documented in `NEEDS_HUMAN.md`) |
+| Last verification | 2026-12-29: Round 5 verified `2026.12.29 (2026122905, e56d053)` in macOS `About` screenshot and both Release `.app` bundles |
+| Files currently dirty | None after committing `docs/screenshots/` and final `PLAN.md` |
+| Blockers | Multicast/iCloud entitlements on wildcard Mac profile; interactive macOS UI tests over SSH (documented in `NEEDS_HUMAN.md`) |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`.
 
@@ -229,7 +229,7 @@ Add runtime logging controls (category toggles, persisted minimum level) and sur
 - [x] Keep `README.md`, `DESIGN.md`, `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
 
 ### Phase 4: Visibility-Compliant Publishing
-- [ ] Push `main` to private primary remote source of truth
-- [ ] Create/verify public GitHub push mirror (`sync_on_commit: true`, `interval: "8h0m0s"`) and confirm matching HEAD
-- [ ] Update `~/Programming/Websites/portfolio` (`index.html`, `projects/`, `assets/`, `data/stats-config.json`, `data/stats.js`) following `portfolio/AGENTS.md` and `portfolio/PLAN.md`
+- [x] Push `main` to private primary remote source of truth
+- [x] Create/verify public GitHub push mirror (`sync_on_commit: true`, `interval: "8h0m0s"`) and confirm matching HEAD
+- [x] Update portfolio (`index.html`, `projects/unifiedscanner.html`, `assets/`, `data/stats-config.json`, `data/stats.js`) following `portfolio/AGENTS.md` and `portfolio/PLAN.md`
 <!-- FLEET-MODERNIZATION-CHECKLIST-END -->
