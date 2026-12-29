@@ -18,21 +18,23 @@ struct ARPServiceTests {
         #expect(entry.isStatic)
     }
 
-    @Test func `Formats MAC address bytes safely`() throws {
-        let bytes: [UInt8] = [0x02, 0x00, 0x00, 0x0A, 0xBB, 0xFF]
-        let mac = try bytes.withUnsafeBufferPointer { buffer -> String in
-            let ptr = try #require(buffer.baseAddress)
-            return ARPService.macString(from: ptr)
+    #if os(macOS)
+        @Test func `Formats MAC address bytes safely`() throws {
+            let bytes: [UInt8] = [0x02, 0x00, 0x00, 0x0A, 0xBB, 0xFF]
+            let mac = try bytes.withUnsafeBufferPointer { buffer -> String in
+                let ptr = try #require(buffer.baseAddress)
+                return ARPService.macString(from: ptr)
+            }
+            #expect(mac == "02:00:00:0A:BB:FF")
         }
-        #expect(mac == "02:00:00:0A:BB:FF")
-    }
 
-    @Test func `Computes broadcast address from IPv4`() {
-        #expect(ARPService.broadcastAddress(from: "192.0.2.10") == "192.0.2.255")
-        #expect(ARPService.broadcastAddress(from: "10.0.0.5") == "10.0.0.255")
-        #expect(ARPService.broadcastAddress(from: "invalid") == nil)
-        #expect(ARPService.broadcastAddress(from: "192.0.2") == nil)
-    }
+        @Test func `Computes broadcast address from IPv4`() {
+            #expect(ARPService.broadcastAddress(from: "192.0.2.10") == "192.0.2.255")
+            #expect(ARPService.broadcastAddress(from: "10.0.0.5") == "10.0.0.255")
+            #expect(ARPService.broadcastAddress(from: "invalid") == nil)
+            #expect(ARPService.broadcastAddress(from: "192.0.2") == nil)
+        }
+    #endif
 
     @Test func `Exposes default UDP warmup ports`() {
         let ports = ARPService.defaultUDPPorts
@@ -41,11 +43,13 @@ struct ARPServiceTests {
         #expect(ports.contains(5353))
     }
 
-    @Test func `Advances aligned sockaddr pointer`() throws {
-        var sa = sockaddr()
-        sa.sa_len = 16
-        let pointer = try #require(UnsafeRawPointer(bitPattern: 0x1000))
-        let advanced = ARPService.advancePointer(from: pointer, sockaddr: sa)
-        #expect(advanced == UnsafeRawPointer(bitPattern: 0x1010))
-    }
+    #if os(macOS)
+        @Test func `Advances aligned sockaddr pointer`() throws {
+            var sa = sockaddr()
+            sa.sa_len = 16
+            let pointer = try #require(UnsafeRawPointer(bitPattern: 0x1000))
+            let advanced = ARPService.advancePointer(from: pointer, sockaddr: sa)
+            #expect(advanced == UnsafeRawPointer(bitPattern: 0x1010))
+        }
+    #endif
 }

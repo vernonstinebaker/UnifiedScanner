@@ -15,11 +15,15 @@ struct SummaryFooterView: View {
         }
         .padding(.horizontal, Theme.space(.md))
         .padding(.vertical, Theme.space(.sm))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius(.lg), style: .continuous))
+        .background(
+            Theme.color(.bgCard).opacity(0.96),
+            in: RoundedRectangle(cornerRadius: Theme.radius(.lg), style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radius(.lg), style: .continuous)
                 .strokeBorder(Theme.color(.separator), lineWidth: 1)
         }
+        .shadow(color: Color.black.opacity(0.12), radius: 8, y: 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(deviceCount) devices, \(onlineCount) online, \(serviceCount) services")
     }

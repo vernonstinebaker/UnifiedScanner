@@ -29,10 +29,12 @@ struct ConfidenceLevelView: View {
                     Capsule().fill(fillColor).frame(width: proxy.size.width * fillFraction)
                 }
             }
-            .frame(width: 72, height: 6)
+            .frame(width: 56, height: 6)
             Text("\(confidence.rawValue.capitalized) confidence")
                 .font(Theme.Typography.tag)
                 .foregroundStyle(Theme.color(.textSecondary))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Classification confidence \(confidence.rawValue.capitalized)")
@@ -70,5 +72,7 @@ struct RenameDeviceSheet: View {
         #if os(macOS)
             .frame(width: 380)
         #endif
+            .background(Theme.windowBackground)
+            .tint(Color.accentColor)
     }
 }

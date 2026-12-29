@@ -49,6 +49,7 @@ struct PortTierEditorSheet: View {
 
             Toggle("Enable this tier during scans", isOn: $isEnabled)
                 .toggleStyle(.switch)
+                .tint(Color.accentColor)
 
             if let validationError {
                 Label(validationError, systemImage: "exclamationmark.triangle.fill")
@@ -77,6 +78,8 @@ struct PortTierEditorSheet: View {
         #if os(macOS)
             .frame(width: 420)
         #endif
+            .background(Theme.windowBackground)
+            .tint(Color.accentColor)
     }
 
     private func save() {

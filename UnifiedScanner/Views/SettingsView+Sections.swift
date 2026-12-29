@@ -157,7 +157,7 @@ extension SettingsView {
 
             SettingsSubsection(label: "Categories") {
                 LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
                     spacing: 10
                 ) {
                     ForEach(LoggingService.Category.allCases) { category in

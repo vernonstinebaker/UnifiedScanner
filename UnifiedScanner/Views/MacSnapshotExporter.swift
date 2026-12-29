@@ -151,8 +151,14 @@
             to url: URL
         ) {
             let nsAppearance = NSAppearance(named: appearance.nsName)
+            let previousAppearance = NSApp.appearance
+            NSApp.appearance = nsAppearance
+            defer { NSApp.appearance = previousAppearance }
+
             let wrapped = view
+                .preferredColorScheme(appearance.colorScheme)
                 .environment(\.colorScheme, appearance.colorScheme)
+                .tint(Color.accentColor)
                 .frame(width: size.width, height: size.height)
 
             let hosting = NSHostingView(rootView: wrapped)
@@ -186,7 +192,13 @@
                     bitsPerPixel: 0
                 ) else { return }
             rep.size = size
-            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            if let nsAppearance {
+                nsAppearance.performAsCurrentDrawingAppearance {
+                    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                }
+            } else {
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            }
             if let data = rep.representation(using: .png, properties: [:]) {
                 try? data.write(to: url, options: .atomic)
             }

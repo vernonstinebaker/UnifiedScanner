@@ -115,6 +115,7 @@ final class StatusDashboardViewModel {
 
 struct StatusSectionView: View {
     let viewModel: StatusDashboardViewModel
+    var showOfflineBanner = true
     var onRetry: (() -> Void)?
 
     var body: some View {
@@ -122,7 +123,7 @@ struct StatusSectionView: View {
             networkStatusHeader
             if let errorMessage = viewModel.errorMessage {
                 banner(icon: "exclamationmark.triangle.fill", text: errorMessage, tint: Theme.color(.accentDanger))
-            } else if viewModel.isOffline {
+            } else if showOfflineBanner, viewModel.isOffline {
                 banner(
                     icon: "wifi.slash",
                     text: "No active network detected. Connect to a LAN or Wi-Fi network.",

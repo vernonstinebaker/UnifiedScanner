@@ -23,7 +23,7 @@ struct UnifiedDeviceDetail: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.space(.lg)) {
+            VStack(alignment: .leading, spacing: Theme.space(.md)) {
                 header
                 overviewSection
                 networkSection
@@ -34,7 +34,7 @@ struct UnifiedDeviceDetail: View {
                     fingerprintSection(fingerprints)
                 }
             }
-            .padding(Theme.space(.xl))
+            .padding(Theme.space(.lg))
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

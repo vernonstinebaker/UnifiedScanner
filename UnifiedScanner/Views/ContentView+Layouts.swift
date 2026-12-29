@@ -8,7 +8,7 @@ extension ContentView {
     var compactLayout: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: Theme.space(.sm)) {
-                StatusSectionView(viewModel: statusViewModel) {
+                StatusSectionView(viewModel: statusViewModel, showOfflineBanner: deviceCount > 0) {
                     statusViewModel.refreshNetwork()
                     startScan()
                 }
@@ -36,7 +36,7 @@ extension ContentView {
                     .padding(.top, 6)
                     .background(
                         LinearGradient(
-                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot).opacity(0.95)],
+                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -59,7 +59,7 @@ extension ContentView {
     var regularLayout: some View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: Theme.space(.sm)) {
-                StatusSectionView(viewModel: statusViewModel) {
+                StatusSectionView(viewModel: statusViewModel, showOfflineBanner: deviceCount > 0) {
                     statusViewModel.refreshNetwork()
                     startScan()
                 }
@@ -87,7 +87,7 @@ extension ContentView {
                     .padding(.top, 6)
                     .background(
                         LinearGradient(
-                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot).opacity(0.95)],
+                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot)],
                             startPoint: .top,
                             endPoint: .bottom
                         )

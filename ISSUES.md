@@ -45,14 +45,36 @@
 13. **[UI / Network Status] Subnet readout lacked CIDR suffix & icons were ambiguous**
     - `NetworkInfoService.networkDescription` now returns `cidrDescription` (e.g. `192.0.2.0/24`); `StatusSectionView` uses `network`, `laptopcomputer`/`iphone`, and `wifi`/`wifi.slash`.
 
+## Resolved in Round 3 (QA Round 2 Visual & Cross-Platform Fixes)
+
+14. **[Tests / iOS] `ARPServiceTests.swift` failed to compile for iOS Simulator**
+    - Guarded macOS-only helper tests (`macString`, `broadcastAddress`, `advancePointer`) with `#if os(macOS)`.
+
+15. **[UI / Dark Mode] `mac-offline-dark.png` sidebar empty state rendered dark text on dark canvas; `PortTierEditorSheet` & `RenameDeviceSheet` lacked explicit adaptive background**
+    - Replaced `ContentUnavailableView` in `DeviceListView.swift` with explicit `Theme.color(.textPrimary)` / `.textSecondary` empty & filtered-empty states and `.tint(Color.accentColor)`.
+    - Added `.background(Theme.windowBackground)` and `.tint(Color.accentColor)` to `PortTierEditorSheet.swift` and `RenameDeviceSheet`.
+    - Updated `MacSnapshotExporter.swift` to set `NSApp.appearance`, `.preferredColorScheme`, `.tint`, and `performAsCurrentDrawingAppearance` during `cacheDisplay`.
+
+16. **[UI / Layout] `"High confi-dence"` wrapped into 3 lines at 780pt minimum macOS width**
+    - Added `.lineLimit(1).fixedSize(horizontal: true, vertical: false)` and reduced bar width (`56pt`) in `ConfidenceLevelView`.
+
+17. **[UI / Selection & Chrome] AppKit gray row bar behind rounded cards on macOS; empty/offline clutter & duplicate retry banner; filter strip edge clipping; translucent footer overlap**
+    - Switched macOS `DeviceListView` sidebar to `ScrollView` + `LazyVStack` card buttons (zero AppKit row highlight bleed).
+    - Hid `controlsBar` when `totalDeviceCount == 0`, suppressed duplicate offline amber banner when `deviceCount == 0`, and moved filter strip padding to `.contentMargins(.horizontal, ...)`.
+    - Hardened `SummaryFooterView` backing (`bgCard.opacity(0.96)` + shadow) with full `bgRoot` fade gradient.
+    - Switched macOS Settings Logging categories to a symmetrical 3×3 grid, brightened detail copy icons (`textSecondary` + `.help`), and tightened `UnifiedDeviceDetail` spacing so Open Ports peek cleanly above the fold.
+
 ## Open Issues
 
-14. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
+18. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
     - `UnifiedScanner.entitlements` declares `com.apple.developer.networking.multicast`, `com.apple.developer.networking.wifi-info`, `com.apple.developer.icloud-container-identifiers` (empty), and `com.apple.developer.ubiquity-kvstore-identifier`.
     - Documented in `NEEDS_HUMAN.md`; builds/tests use `CODE_SIGNING_ALLOWED=NO` until Apple Developer Portal capabilities are approved.
 
-15. **[Build / Warning] `Inject Git Version` phase emits "no outputs" warning**
+19. **[Build / Warning] `Inject Git Version` phase emits "no outputs" warning**
     - `xcodeproj target phase add-script` CLI lacks `--run-on-every-build`; we do not hand-edit `project.xcproj`. Accepted limitation; script writes only when changed.
 
-16. **[Portability / Docs] `README.md` lists outdated Xcode 15 / Swift 5.9 prerequisites and non-existent `-scheme UnifiedScannerTests`**
+20. **[Portability / Docs] `README.md` lists outdated Xcode 15 / Swift 5.9 prerequisites and non-existent `-scheme UnifiedScannerTests`**
     - Pending Phase 4 docs update after UI/QA rounds complete.
+
+21. **[QA / Remote] macOS `UnifiedScannerUITests` timed out headless over SSH**
+    - `xcodebuild test -only-testing:UnifiedScannerUITests` on macOS stalled over SSH without an active GUI Accessibility session; iOS Simulator unit + UI tests and macOS offscreen 2× snapshots run cleanly. Document macOS interactive UI test execution in `NEEDS_HUMAN.md` if still blocked.

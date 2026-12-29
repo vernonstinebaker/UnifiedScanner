@@ -20,7 +20,9 @@ struct DeviceListView: View {
 
     var body: some View {
         VStack(spacing: Theme.space(.sm)) {
-            controlsBar
+            if totalDeviceCount > 0 {
+                controlsBar
+            }
             contentView
         }
     }
@@ -84,6 +86,7 @@ struct DeviceListView: View {
                 .accessibilityLabel("Sort devices (\(sortOrder.displayName))")
                 .help("Sort by \(sortOrder.displayName)")
             }
+            .padding(.horizontal, Theme.space(.lg))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -92,8 +95,8 @@ struct DeviceListView: View {
                     }
                 }
             }
+            .contentMargins(.horizontal, Theme.space(.lg), for: .scrollContent)
         }
-        .padding(.horizontal, Theme.space(.lg))
     }
 
     private func filterChip(_ filter: DeviceFilter) -> some View {
@@ -122,9 +125,25 @@ struct DeviceListView: View {
     @ViewBuilder
     private var contentView: some View {
         if totalDeviceCount == 0 {
-            emptyStateView
+            DeviceListEmptyState(
+                systemImage: isOffline ? "wifi.slash" : "dot.radiowaves.left.and.right",
+                title: isOffline ? "No Active Network" : "No Devices Discovered",
+                description: isOffline
+                    ? "Connect to Wi-Fi or Ethernet, then retry to scan your local subnet."
+                    : "Run a scan or enable Bonjour to discover devices and services on your local network.",
+                actionTitle: isOffline ? "Retry Scan" : "Run Scan",
+                isProminent: true,
+                action: onRunScan
+            )
         } else if devices.isEmpty {
-            filteredEmptyView
+            DeviceListEmptyState(
+                systemImage: "line.3.horizontal.decrease.circle",
+                title: "No Matching Devices",
+                description: "Try adjusting your search query or filter category.",
+                actionTitle: "Clear Filters",
+                isProminent: false,
+                action: onClearFilters
+            )
         } else {
             switch mode {
             case .compact:
@@ -133,37 +152,6 @@ struct DeviceListView: View {
                 sidebarList
             }
         }
-    }
-
-    private var emptyStateView: some View {
-        ContentUnavailableView {
-            Label(
-                isOffline ? "No Active Network" : "No Devices Discovered",
-                systemImage: isOffline ? "wifi.slash" : "dot.radiowaves.left.and.right"
-            )
-        } description: {
-            Text(
-                isOffline
-                    ? "Connect to Wi-Fi or Ethernet, then retry to scan your local subnet."
-                    : "Run a scan or enable Bonjour to discover devices and services on your local network."
-            )
-        } actions: {
-            Button(isOffline ? "Retry Scan" : "Run Scan", action: onRunScan)
-                .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var filteredEmptyView: some View {
-        ContentUnavailableView {
-            Label("No Matching Devices", systemImage: "line.3.horizontal.decrease.circle")
-        } description: {
-            Text("Try adjusting your search query or filter category.")
-        } actions: {
-            Button("Clear Filters", action: onClearFilters)
-                .buttonStyle(.bordered)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var compactList: some View {
@@ -186,16 +174,73 @@ struct DeviceListView: View {
     }
 
     private var sidebarList: some View {
-        List(selection: $selectedDeviceID) {
-            ForEach(devices) { device in
-                DeviceRowView(device: device, isSelected: selectedDeviceID == device.id)
-                    .tag(device.id)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+        #if os(macOS)
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(devices) { device in
+                        let isSelected = selectedDeviceID == device.id
+                        Button {
+                            selectedDeviceID = device.id
+                        } label: {
+                            DeviceRowView(device: device, isSelected: isSelected)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            }
+        #else
+            List(selection: $selectedDeviceID) {
+                ForEach(devices) { device in
+                    DeviceRowView(device: device, isSelected: selectedDeviceID == device.id)
+                        .tag(device.id)
+                        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .listStyle(.plain)
+        #endif
+    }
+}
+
+private struct DeviceListEmptyState: View {
+    let systemImage: String
+    let title: String
+    let description: String
+    let actionTitle: String
+    let isProminent: Bool
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(Theme.color(.textTertiary))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(.title3, design: .rounded, weight: .semibold))
+                .foregroundStyle(Theme.color(.textPrimary))
+            Text(description)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.color(.textSecondary))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 280)
+            if isProminent {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.accentColor)
+                    .padding(.top, 2)
+            } else {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.bordered)
+                    .tint(Color.accentColor)
             }
         }
-        .scrollContentBackground(.hidden)
-        .listStyle(.plain)
+        .padding(Theme.space(.xl))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

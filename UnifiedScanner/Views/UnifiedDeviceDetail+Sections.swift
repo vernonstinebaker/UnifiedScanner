@@ -249,10 +249,11 @@ extension UnifiedDeviceDetail {
                 PlatformClipboard.copy(value)
                 showFeedback("Copied \(value)")
             } label: {
-                Image(systemName: "doc.on.doc").font(.caption2).foregroundStyle(Theme.color(.textTertiary))
+                Image(systemName: "doc.on.doc").font(.caption2).foregroundStyle(Theme.color(.textSecondary))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Copy \(value)")
+            .help("Copy \(value)")
         }
     }
 
