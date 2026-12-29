@@ -1,8 +1,8 @@
 import SwiftUI
-import Combine
 
 @MainActor
-final class StatusDashboardViewModel: ObservableObject {
+@Observable
+final class StatusDashboardViewModel {
     struct StatusItem: Identifiable, Equatable {
         let id: String
         let icon: String
@@ -17,77 +17,62 @@ final class StatusDashboardViewModel: ObservableObject {
         case completed(message: String)
     }
 
-    @Published private(set) var statusItems: [StatusItem] = []
-    @Published private(set) var interfaceLine: String?
-    @Published private(set) var showInterfaceLine: Bool = false
-    @Published private(set) var progressState: ProgressState = .idle
-
     private let progress: ScanProgress
     private let networkProvider: any NetworkStatusProviding
     private let settings: AppSettings
-    private var cancellables: Set<AnyCancellable> = []
 
-    init(progress: ScanProgress,
-         networkProvider: any NetworkStatusProviding,
-         settings: AppSettings) {
+    init(
+        progress: ScanProgress,
+        networkProvider: any NetworkStatusProviding,
+        settings: AppSettings
+    ) {
         self.progress = progress
         self.networkProvider = networkProvider
         self.settings = settings
-        bind()
-        recompute()
     }
 
-    func refreshNetwork() {
-        networkProvider.refresh()
+    var isOffline: Bool {
+        networkProvider.interface == nil
     }
 
-    private func bind() {
-        progress.objectWillChange
-            .sink { [weak self] _ in self?.scheduleRecompute() }
-            .store(in: &cancellables)
-
-        networkProvider.objectWillChange
-            .sink { [weak self] _ in self?.scheduleRecompute() }
-            .store(in: &cancellables)
-
-        settings.objectWillChange
-            .sink { [weak self] _ in self?.scheduleRecompute() }
-            .store(in: &cancellables)
+    var errorMessage: String? {
+        progress.lastErrorMessage
     }
 
-    private func scheduleRecompute() {
-        Task { @MainActor [weak self] in
-            self?.recompute()
-        }
-    }
-
-    private func recompute() {
-        statusItems = [
+    var statusItems: [StatusItem] {
+        [
             StatusItem(id: "network", icon: "globe", value: networkProvider.networkDescription, usesMono: true),
-            StatusItem(id: "ip", icon: "dot.radiowaves.left.and.right", value: networkProvider.ipDescription, usesMono: true),
-            StatusItem(id: "wifi", icon: "wifi", value: networkProvider.wifiDisplay, usesMono: false)
+            StatusItem(
+                id: "ip",
+                icon: "dot.radiowaves.left.and.right",
+                value: networkProvider.ipDescription,
+                usesMono: true
+            ),
+            StatusItem(
+                id: "wifi",
+                icon: isOffline ? "wifi.slash" : "wifi",
+                value: networkProvider.wifiDisplay,
+                usesMono: false
+            )
         ]
-
-        if settings.showInterface, let interface = networkProvider.interface {
-            interfaceLine = "Interface: \(interface.name)"
-            showInterfaceLine = true
-        } else {
-            interfaceLine = nil
-            showInterfaceLine = false
-        }
-
-        progressState = computeProgressState()
     }
 
-    private func computeProgressState() -> ProgressState {
+    var interfaceLine: String? {
+        guard settings.showInterface, let interface = networkProvider.interface else { return nil }
+        return "Interface: \(interface.name)"
+    }
+
+    var showInterfaceLine: Bool {
+        interfaceLine != nil
+    }
+
+    var progressState: ProgressState {
         if progress.finished {
             return .completed(message: "Scan complete: \(progress.successHosts) responsive hosts")
         }
-
-        if progress.started && !progress.finished && progress.totalHosts > 0 {
+        if progress.started, !progress.finished, progress.totalHosts > 0 {
             return determinateState()
         }
-
         switch progress.phase {
         case .idle:
             return .idle
@@ -106,60 +91,111 @@ final class StatusDashboardViewModel: ObservableObject {
         }
     }
 
+    func refreshNetwork() {
+        networkProvider.refresh()
+    }
+
     private func determinateState() -> ProgressState {
-        let caption: String
-        switch progress.phase {
+        let caption = switch progress.phase {
         case .pinging:
-            caption = "Pinging \(progress.completedHosts)/\(progress.totalHosts) hosts"
+            "Pinging \(progress.completedHosts)/\(progress.totalHosts) hosts"
         case .mdnsWarmup:
-            caption = "Warming up mDNS…"
+            "Warming up mDNS…"
         default:
-            caption = "Scanning \(progress.completedHosts)/\(progress.totalHosts) hosts"
+            "Scanning \(progress.completedHosts)/\(progress.totalHosts) hosts"
         }
-        let responsive = "\(progress.successHosts) responsive"
-        return .determinate(current: progress.completedHosts,
-                             total: progress.totalHosts,
-                             caption: caption,
-                             responsiveSummary: responsive)
+        return .determinate(
+            current: progress.completedHosts,
+            total: progress.totalHosts,
+            caption: caption,
+            responsiveSummary: "\(progress.successHosts) responsive"
+        )
     }
 }
 
-
 struct StatusSectionView: View {
-    @ObservedObject var viewModel: StatusDashboardViewModel
+    let viewModel: StatusDashboardViewModel
+    var onRetry: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space(.sm)) {
             networkStatusHeader
+            if let errorMessage = viewModel.errorMessage {
+                banner(icon: "exclamationmark.triangle.fill", text: errorMessage, tint: Theme.color(.accentDanger))
+            } else if viewModel.isOffline {
+                banner(
+                    icon: "wifi.slash",
+                    text: "No active network detected. Connect to a LAN or Wi-Fi network.",
+                    tint: Theme.color(.accentWarn)
+                )
+            }
             progressSection
         }
     }
 
     private var networkStatusHeader: some View {
         VStack(alignment: .leading, spacing: Theme.space(.xs)) {
-            HStack(spacing: Theme.space(.lg)) {
-                ForEach(viewModel.statusItems) { item in
-                    statusIcon(icon: item.icon, value: item.value, usesMono: item.usesMono)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.space(.md)) {
+                    ForEach(viewModel.statusItems) { item in
+                        statusPill(item)
+                    }
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: Theme.space(.xs)) {
+                    ForEach(viewModel.statusItems) { item in
+                        statusPill(item)
+                    }
                 }
             }
-            if viewModel.showInterfaceLine, let line = viewModel.interfaceLine {
+            if let line = viewModel.interfaceLine {
                 Text(line)
                     .font(Theme.Typography.caption)
-                    .foregroundColor(Theme.color(.textTertiary))
+                    .foregroundStyle(Theme.color(.textTertiary))
             }
         }
-        .cardStyle()
+        .cardStyle(cornerRadius: Theme.radius(.md))
+        .accessibilityElement(children: .combine)
     }
 
-    private func statusIcon(icon: String, value: String, usesMono: Bool) -> some View {
-        HStack(alignment: .center, spacing: Theme.space(.xs)) {
-            Image(systemName: icon)
-                .foregroundColor(Theme.color(.accentPrimary))
-                .font(.system(size: 16, weight: .semibold))
-            Text(value)
-                .font(usesMono ? Theme.Typography.mono : Theme.Typography.caption)
-                .foregroundColor(Theme.color(.textSecondary))
+    private func statusPill(_ item: StatusDashboardViewModel.StatusItem) -> some View {
+        HStack(spacing: Theme.space(.xs)) {
+            Image(systemName: item.icon)
+                .foregroundStyle(viewModel.isOffline ? Theme.color(.accentWarn) : Theme.color(.accentPrimary))
+                .font(.caption.weight(.semibold))
+            Text(item.value)
+                .font(item.usesMono ? Theme.Typography.mono : Theme.Typography.caption)
+                .monospacedDigit()
+                .foregroundStyle(Theme.color(.textSecondary))
                 .lineLimit(1)
+        }
+    }
+
+    private func banner(icon: String, text: String, tint: Color) -> some View {
+        HStack(spacing: Theme.space(.sm)) {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+                .font(.subheadline)
+            Text(text)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.color(.textPrimary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let onRetry {
+                Button("Retry", action: onRetry)
+                    .font(Theme.Typography.caption)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, Theme.space(.md))
+        .padding(.vertical, Theme.space(.sm))
+        .background {
+            RoundedRectangle(cornerRadius: Theme.radius(.md), style: .continuous)
+                .fill(tint.opacity(0.12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.radius(.md), style: .continuous)
+                        .strokeBorder(tint.opacity(0.35), lineWidth: 1)
+                }
         }
     }
 
@@ -168,76 +204,33 @@ struct StatusSectionView: View {
         switch viewModel.progressState {
         case .idle:
             EmptyView()
-        case .indeterminate(let label):
-            indeterminateProgress(label)
-        case .determinate(let current, let total, let caption, let responsiveSummary):
+        case let .indeterminate(label):
+            HStack(spacing: Theme.space(.sm)) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(Theme.color(.accentPrimary))
+                Text(label)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.color(.textSecondary))
+            }
+        case let .determinate(current, total, caption, responsiveSummary):
             VStack(alignment: .leading, spacing: Theme.space(.xs)) {
                 ProgressView(value: Double(current), total: Double(max(total, 1)))
                     .tint(Theme.color(.accentPrimary))
                 HStack(spacing: Theme.space(.sm)) {
                     Text(caption)
+                    Spacer(minLength: 0)
                     Text(responsiveSummary)
-                        .foregroundColor(Theme.color(.textSecondary))
                 }
                 .font(Theme.Typography.caption)
-                .foregroundColor(Theme.color(.textSecondary))
+                .monospacedDigit()
+                .foregroundStyle(Theme.color(.textSecondary))
             }
-        case .completed(let message):
-            Text(message)
+        case let .completed(message):
+            Label(message, systemImage: "checkmark.circle.fill")
                 .font(Theme.Typography.caption)
-                .foregroundColor(Theme.color(.textSecondary))
-        }
-    }
-
-    private func indeterminateProgress(_ label: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space(.xs)) {
-            ProgressView().tint(Theme.color(.accentPrimary))
-            Text(label)
-                .font(Theme.Typography.caption)
-                .foregroundColor(Theme.color(.textSecondary))
+                .monospacedDigit()
+                .foregroundStyle(Theme.color(.statusOnline))
         }
     }
 }
-
-#if DEBUG
-private final class PreviewStatusProvider: NetworkStatusProviding {
-    let objectWillChange = ObservableObjectPublisher()
-
-    var networkDescription: String = "192.168.1.0/24"
-    var ipDescription: String = "192.168.1.20"
-    var wifiDisplay: String = "Preview Wi-Fi"
-    var interface: NetworkInterfaceDetails? = nil
-
-    func refresh() { }
-}
-
-extension StatusDashboardViewModel {
-    static func previewModel() -> StatusDashboardViewModel {
-        let progress = ScanProgress()
-        progress.phase = .pinging
-        progress.totalHosts = 24
-        progress.completedHosts = 12
-        progress.successHosts = 8
-        progress.started = true
-        progress.finished = false
-
-        let settings = AppSettings()
-        settings.showInterface = false
-
-        let provider = PreviewStatusProvider()
-        return StatusDashboardViewModel(progress: progress,
-                                        networkProvider: provider,
-                                        settings: settings)
-    }
-}
-
-struct StatusSectionView_Previews: PreviewProvider {
-    static var previews: some View {
-        StatusSectionView(viewModel: .previewModel())
-            .padding()
-            .background(Theme.color(.bgRoot))
-            .preferredColorScheme(.dark)
-            .previewLayout(.sizeThatFits)
-    }
-}
-#endif

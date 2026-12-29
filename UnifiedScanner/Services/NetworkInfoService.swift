@@ -1,16 +1,16 @@
 import Foundation
-import Combine
 #if os(iOS) || os(macOS)
-import CoreLocation
+    import CoreLocation
 #endif
 #if os(iOS)
-import SystemConfiguration.CaptiveNetwork
-import NetworkExtension
+    import NetworkExtension
+    import SystemConfiguration.CaptiveNetwork
 #elseif os(macOS)
-import CoreWLAN
+    import CoreWLAN
 #endif
 
-protocol NetworkStatusProviding: ObservableObject where ObjectWillChangePublisher == ObservableObjectPublisher {
+@MainActor
+protocol NetworkStatusProviding: AnyObject {
     var networkDescription: String { get }
     var ipDescription: String { get }
     var wifiDisplay: String { get }
@@ -18,7 +18,7 @@ protocol NetworkStatusProviding: ObservableObject where ObjectWillChangePublishe
     func refresh()
 }
 
-struct NetworkInterfaceDetails: Equatable {
+struct NetworkInterfaceDetails: Equatable, Sendable {
     let name: String
     let ipAddress: String
     let netmask: String
@@ -38,6 +38,19 @@ struct NetworkInterfaceDetails: Equatable {
         if (value & 0xFFFF_0000) == 0xC0A8_0000 { return true }
         return false
     }
+
+    static func demo() -> NetworkInterfaceDetails {
+        NetworkInterfaceDetails(
+            name: "en0",
+            ipAddress: "192.0.2.20",
+            netmask: "255.255.255.0",
+            prefix: 24,
+            networkAddress: "192.0.2.0",
+            broadcastAddress: "192.0.2.255",
+            ipRaw: 0xC000_0214,
+            netmaskRaw: 0xFFFF_FF00
+        )
+    }
 }
 
 enum NetworkInterfaceResolver {
@@ -50,22 +63,13 @@ enum NetworkInterfaceResolver {
             candidateNames.append(detail.name)
         }
 
-        let grouped = Dictionary(grouping: interfaces, by: { $0.name })
+        let grouped = Dictionary(grouping: interfaces, by: \.name)
         for name in candidateNames {
             guard let matches = grouped[name] else { continue }
-            if let privateMatch = matches.first(where: { $0.isPrivateIPv4 }) {
-                return privateMatch
-            }
-            if let first = matches.first {
-                return first
-            }
+            if let privateMatch = matches.first(where: \.isPrivateIPv4) { return privateMatch }
+            if let first = matches.first { return first }
         }
-
-        if let privateFallback = interfaces.first(where: { $0.isPrivateIPv4 }) {
-            return privateFallback
-        }
-
-        return interfaces.first
+        return interfaces.first(where: \.isPrivateIPv4) ?? interfaces.first
     }
 
     private static func collectInterfaces() -> [NetworkInterfaceDetails] {
@@ -77,95 +81,126 @@ enum NetworkInterfaceResolver {
         var pointer: UnsafeMutablePointer<ifaddrs>? = start
         while let current = pointer?.pointee {
             defer { pointer = current.ifa_next }
-            guard let addrPtr = current.ifa_addr, let maskPtr = current.ifa_netmask else { continue }
-            let flags = Int32(current.ifa_flags)
-            guard (flags & IFF_UP) == IFF_UP else { continue }
-            guard (flags & IFF_LOOPBACK) != IFF_LOOPBACK else { continue }
-            guard addrPtr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+            if let detail = extractInterface(from: current) {
+                details.append(detail)
+            }
+        }
+        return details
+    }
 
-            let ifName = decodeCString(current.ifa_name, context: "NetworkInterfaceResolver.ifname") ?? ""
-            let disallowed = ["pdp", "ipsec", "utun", "lo", "gif", "awdl"]
-            guard !disallowed.contains(where: { ifName.hasPrefix($0) }) else { continue }
+    private static func extractInterface(from current: ifaddrs) -> NetworkInterfaceDetails? {
+        guard let addrPtr = current.ifa_addr, let maskPtr = current.ifa_netmask else { return nil }
+        let flags = Int32(current.ifa_flags)
+        guard
+            (flags & IFF_UP) == IFF_UP, (flags & IFF_LOOPBACK) != IFF_LOOPBACK,
+            addrPtr.pointee.sa_family == sa_family_t(AF_INET) else { return nil }
 
-            var addrIn = addrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
-            var maskIn = maskPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+        let ifName = decodeCString(current.ifa_name, context: "NetworkInterfaceResolver.ifname") ?? ""
+        let disallowed = ["pdp", "ipsec", "utun", "lo", "gif", "awdl"]
+        guard !disallowed.contains(where: { ifName.hasPrefix($0) }) else { return nil }
 
-            var addrBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            var maskBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            guard inet_ntop(AF_INET, &addrIn.sin_addr, &addrBuffer, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
-            guard inet_ntop(AF_INET, &maskIn.sin_addr, &maskBuffer, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
+        var addrIn = addrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+        var maskIn = maskPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
 
-            let ipString = String(bytes: addrBuffer.map { UInt8($0) }, encoding: .utf8) ?? ""
-            guard !ipString.hasPrefix("169.254.") else { continue }
-            let netmaskString = String(bytes: maskBuffer.map { UInt8($0) }, encoding: .utf8) ?? ""
-            guard let ipRaw = IPv4Parser.addressToUInt32(ipString),
-                  let maskRaw = IPv4Parser.addressToUInt32(netmaskString) else { continue }
-
-            let networkRaw = ipRaw & maskRaw
-            let broadcastRaw = networkRaw | (UInt32.max ^ maskRaw)
-            let prefix = maskRaw == 0 ? 0 : maskRaw.nonzeroBitCount
-            let network = IPv4Parser.uint32ToAddress(networkRaw)
-            let broadcast = IPv4Parser.uint32ToAddress(broadcastRaw)
-
-            let detail = NetworkInterfaceDetails(name: ifName,
-                                                 ipAddress: ipString,
-                                                 netmask: netmaskString,
-                                                 prefix: prefix,
-                                                 networkAddress: network,
-                                                 broadcastAddress: broadcast,
-                                                 ipRaw: ipRaw,
-                                                 netmaskRaw: maskRaw)
-            details.append(detail)
+        var addrBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        var maskBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        guard
+            inet_ntop(AF_INET, &addrIn.sin_addr, &addrBuffer, socklen_t(INET_ADDRSTRLEN)) != nil,
+            inet_ntop(AF_INET, &maskIn.sin_addr, &maskBuffer, socklen_t(INET_ADDRSTRLEN)) != nil else
+        {
+            return nil
         }
 
-        return details
+        let ipString = decodeBuffer(&addrBuffer, context: "NetworkInterfaceResolver.ip") ?? ""
+        guard !ipString.hasPrefix("169.254.") else { return nil }
+        let netmaskString = decodeBuffer(&maskBuffer, context: "NetworkInterfaceResolver.netmask") ?? ""
+        guard
+            let ipRaw = IPv4Parser.addressToUInt32(ipString),
+            let maskRaw = IPv4Parser.addressToUInt32(netmaskString) else { return nil }
+
+        let networkRaw = ipRaw & maskRaw
+        let broadcastRaw = networkRaw | (UInt32.max ^ maskRaw)
+        let prefix = maskRaw == 0 ? 0 : maskRaw.nonzeroBitCount
+        return NetworkInterfaceDetails(
+            name: ifName,
+            ipAddress: ipString,
+            netmask: netmaskString,
+            prefix: prefix,
+            networkAddress: IPv4Parser.uint32ToAddress(networkRaw),
+            broadcastAddress: IPv4Parser.uint32ToAddress(broadcastRaw),
+            ipRaw: ipRaw,
+            netmaskRaw: maskRaw
+        )
     }
 
     private static func preferredInterfaceNames() -> [String] {
         var names: [String] = []
-#if os(iOS)
-        names = ["en0", "en1", "en2", "bridge0"]
-#elseif os(macOS)
-        if let primary = CWWiFiClient.shared().interface()?.interfaceName {
-            names.append(primary)
-        }
-        if let interfaces = CWWiFiClient.shared().interfaces() {
-            for interface in interfaces {
-                if let name = interface.interfaceName {
-                    names.append(name)
+        #if os(iOS)
+            names = ["en0", "en1", "en2", "bridge0"]
+        #elseif os(macOS)
+            if let primary = CWWiFiClient.shared().interface()?.interfaceName {
+                names.append(primary)
+            }
+            if let interfaces = CWWiFiClient.shared().interfaces() {
+                for interface in interfaces {
+                    if let name = interface.interfaceName { names.append(name) }
                 }
             }
-        }
-        names.append(contentsOf: ["en0", "en1", "en2", "bridge0"])
-#endif
+            names.append(contentsOf: ["en0", "en1", "en2", "bridge0"])
+        #endif
         var seen = Set<String>()
         return names.filter { seen.insert($0).inserted }
     }
 }
 
 @MainActor
-final class NetworkInfoService: NSObject, ObservableObject, NetworkStatusProviding {
-    @Published private(set) var interface: NetworkInterfaceDetails?
-    @Published private(set) var wifiDisplay: String = "—"
+@Observable
+final class NetworkInfoService: NSObject, NetworkStatusProviding {
+    private(set) var interface: NetworkInterfaceDetails?
+    private(set) var wifiDisplay: String = "—"
 
-#if os(iOS)
-    private var locationManager: CLLocationManager?
-    private var isLocationPermissionGranted = false
-#endif
+    @ObservationIgnored private let fixedInterface: NetworkInterfaceDetails?
+    @ObservationIgnored private let fixedWiFi: String?
+    @ObservationIgnored private let forcesOffline: Bool
 
-    override init() {
+    #if os(iOS)
+        @ObservationIgnored private var locationManager: CLLocationManager?
+        @ObservationIgnored private var isLocationPermissionGranted = false
+    #endif
+
+    init(
+        demoInterface: NetworkInterfaceDetails? = nil,
+        demoWiFi: String? = nil,
+        forcesOffline: Bool = false
+    ) {
+        fixedInterface = demoInterface
+        fixedWiFi = demoWiFi
+        self.forcesOffline = forcesOffline
         super.init()
-#if os(iOS)
-        let manager = CLLocationManager()
-        locationManager = manager
-        manager.delegate = self
-        updateAuthorizationStatus(manager.authorizationStatus)
-        manager.requestWhenInUseAuthorization()
-#endif
+
+        if !forcesOffline, demoInterface == nil {
+            #if os(iOS)
+                let manager = CLLocationManager()
+                locationManager = manager
+                manager.delegate = self
+                updateAuthorizationStatus(manager.authorizationStatus)
+                manager.requestWhenInUseAuthorization()
+            #endif
+        }
         refresh()
     }
 
     func refresh() {
+        if forcesOffline {
+            interface = nil
+            wifiDisplay = "Offline"
+            return
+        }
+        if let fixedInterface {
+            interface = fixedInterface
+            wifiDisplay = fixedWiFi ?? "Studio Demo Wi-Fi"
+            return
+        }
         interface = NetworkInterfaceResolver.primaryIPv4Interface()
         updateWiFiDisplay()
     }
@@ -185,155 +220,114 @@ final class NetworkInfoService: NSObject, ObservableObject, NetworkStatusProvidi
             wifiDisplay = "Not available"
             return
         }
-#if os(iOS)
-        guard isLocationPermissionGranted else {
-            wifiDisplay = "Requires Location Permission"
-            return
-        }
-        wifiDisplay = "Loading..."
-        fetchSSIDForIOS { [weak self] ssid in
-            guard let self else { return }
-            Task { @MainActor in
-                if let ssid = ssid, !ssid.isEmpty {
-                    self.wifiDisplay = ssid
-                } else {
-                    // Enhanced error handling similar to NetworkIdentifier
-                    let isSimulator = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil
-                    if isSimulator {
-                        self.wifiDisplay = "Simulator (limited Wi-Fi access)"
+        #if os(iOS)
+            guard isLocationPermissionGranted else {
+                wifiDisplay = "Location required"
+                return
+            }
+            wifiDisplay = "Loading..."
+            fetchSSIDForIOS { [weak self] ssid in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if let ssid, !ssid.isEmpty {
+                        wifiDisplay = ssid
+                    } else if ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil {
+                        wifiDisplay = "Simulator (Wi-Fi limited)"
                     } else {
-                        self.wifiDisplay = "Wi-Fi not detected"
+                        wifiDisplay = "Wi-Fi not detected"
                     }
                 }
             }
-        }
-#elseif os(macOS)
-        wifiDisplay = macSSIDDisplayValue()
-#else
-        wifiDisplay = "Not available"
-#endif
-    }
-}
-
-#if os(iOS)
-@MainActor
-private extension NetworkInfoService {
-    func fetchSSIDForIOS(completion: @escaping @Sendable (String?) -> Void) {
-        // Try CNCopyCurrentNetworkInfo first (legacy method)
-        if let supportedInterfaces = CNCopySupportedInterfaces() as? [String] {
-            for interface in supportedInterfaces {
-                if let info = CNCopyCurrentNetworkInfo(interface as CFString) as? [String: Any],
-                    let ssid = info[kCNNetworkInfoKeySSID as String] as? String,
-                    !ssid.isEmpty {
-                    completion(ssid)
-                    return
-                }
-            }
-        }
-
-        // Try NEHotspotNetwork (iOS 14+)
-        if #available(iOS 14.0, *) {
-            NEHotspotNetwork.fetchCurrent { network in
-                let fetchedSSID = (network?.ssid.isEmpty == false) ? network?.ssid : nil
-                if let ssid = fetchedSSID {
-                    completion(ssid)
-                } else {
-                    // Enhanced error handling - check if we're on simulator
-                    let isSimulator = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil
-                    if isSimulator {
-                        completion("Simulator (limited Wi-Fi access)")
-                    } else {
-                        completion(nil)
-                    }
-                }
-            }
-        } else {
-            completion(nil)
-        }
-    }
-
-    func updateAuthorizationStatus(_ status: CLAuthorizationStatus) {
-        let wasGranted = isLocationPermissionGranted
-        switch status {
-        case .authorizedAlways, .authorizedWhenInUse:
-            isLocationPermissionGranted = true
-            if !wasGranted {
-                refresh()
-            } else {
-                updateWiFiDisplay()
-            }
-        case .denied:
-            isLocationPermissionGranted = false
-            wifiDisplay = "Location Permission Denied"
-        case .restricted:
-            isLocationPermissionGranted = false
-            wifiDisplay = "Location Access Restricted"
-        case .notDetermined:
-            isLocationPermissionGranted = false
-            wifiDisplay = "Requires Location Permission"
-        @unknown default:
-            isLocationPermissionGranted = false
+        #elseif os(macOS)
+            wifiDisplay = macSSIDDisplayValue()
+        #else
             wifiDisplay = "Not available"
+        #endif
+    }
+}
+
+#if os(iOS)
+    @MainActor
+    private extension NetworkInfoService {
+        func fetchSSIDForIOS(completion: @escaping @Sendable (String?) -> Void) {
+            if let supportedInterfaces = CNCopySupportedInterfaces() as? [String] {
+                for interface in supportedInterfaces {
+                    if
+                        let info = CNCopyCurrentNetworkInfo(interface as CFString) as? [String: Any],
+                        let ssid = info[kCNNetworkInfoKeySSID as String] as? String,
+                        !ssid.isEmpty
+                    {
+                        completion(ssid)
+                        return
+                    }
+                }
+            }
+            NEHotspotNetwork.fetchCurrent { network in
+                if let ssid = network?.ssid, !ssid.isEmpty {
+                    completion(ssid)
+                } else if ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil {
+                    completion("Simulator (Wi-Fi limited)")
+                } else {
+                    completion(nil)
+                }
+            }
+        }
+
+        func updateAuthorizationStatus(_ status: CLAuthorizationStatus) {
+            let wasGranted = isLocationPermissionGranted
+            switch status {
+            case .authorizedAlways, .authorizedWhenInUse:
+                isLocationPermissionGranted = true
+                if !wasGranted { refresh() } else { updateWiFiDisplay() }
+            case .denied:
+                isLocationPermissionGranted = false
+                wifiDisplay = "Location denied"
+            case .restricted:
+                isLocationPermissionGranted = false
+                wifiDisplay = "Location restricted"
+            case .notDetermined:
+                isLocationPermissionGranted = false
+                wifiDisplay = "Location required"
+            @unknown default:
+                isLocationPermissionGranted = false
+                wifiDisplay = "Not available"
+            }
         }
     }
-}
 
-@MainActor
-extension NetworkInfoService: CLLocationManagerDelegate {
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        updateAuthorizationStatus(manager.authorizationStatus)
-    }
+    @MainActor
+    extension NetworkInfoService: CLLocationManagerDelegate {
+        func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+            updateAuthorizationStatus(manager.authorizationStatus)
+        }
 
-    func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
-        updateAuthorizationStatus(status)
+        func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
+            updateAuthorizationStatus(status)
+        }
     }
-}
 #endif
 
 #if os(macOS)
-private extension NetworkInfoService {
-    func macSSIDDisplayValue() -> String {
-        let client = CWWiFiClient.shared()
-        if let primaryInterface = client.interface(), let ssid = primaryInterface.ssid(), !ssid.isEmpty {
-            return ssid
-        }
-
-        if let interfaces = client.interfaces() {
-            for interface in interfaces {
-                if let ssid = interface.ssid(), !ssid.isEmpty {
-                    return ssid
+    private extension NetworkInfoService {
+        func macSSIDDisplayValue() -> String {
+            let client = CWWiFiClient.shared()
+            if let ssid = client.interface()?.ssid(), !ssid.isEmpty { return ssid }
+            if let interfaces = client.interfaces() {
+                for interface in interfaces {
+                    if let ssid = interface.ssid(), !ssid.isEmpty { return ssid }
                 }
             }
-        }
-
-        let locationStatus: CLAuthorizationStatus
-        if #available(macOS 11.0, *) {
-            locationStatus = CLLocationManager().authorizationStatus
-        } else {
-            locationStatus = CLLocationManager.authorizationStatus()
-        }
-
-        switch locationStatus {
-        case .denied, .restricted:
-            return "Location Services Denied"
-        case .notDetermined:
-            return "Location Services Required"
-        default:
-            break
-        }
-
-        if !CLLocationManager.locationServicesEnabled() {
-            return "Location Services Disabled"
-        }
-
-        // Check if Wi-Fi is actually connected
-        if let primaryInterface = client.interface() {
-            if primaryInterface.ssid() == nil {
-                return "No Wi-Fi Connection"
+            switch CLLocationManager().authorizationStatus {
+            case .denied, .restricted:
+                return "Location denied"
+            case .notDetermined:
+                return "Location required"
+            default:
+                break
             }
+            if !CLLocationManager.locationServicesEnabled() { return "Location disabled" }
+            if client.interface()?.ssid() == nil { return "Ethernet / No Wi-Fi" }
+            return "Wi-Fi not detected"
         }
-
-        return "Wi-Fi not detected"
     }
-}
 #endif

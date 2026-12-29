@@ -13,7 +13,7 @@ func decodeCString(_ buffer: UnsafePointer<CChar>, context: @autoclosure @Sendab
 /// Decodes a mutable C char array passed by reference (e.g. &array) into a String.
 @inline(__always)
 func decodeBuffer(_ buffer: inout [CChar], context: @autoclosure @Sendable () -> String) -> String? {
-    return buffer.withUnsafeBufferPointer { ptr in
+    buffer.withUnsafeBufferPointer { ptr in
         guard let base = ptr.baseAddress else { return nil }
         return decodeCString(base, context: context())
     }

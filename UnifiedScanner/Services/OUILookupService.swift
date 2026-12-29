@@ -53,7 +53,8 @@ final class OUILookupService: OUILookupProviding, @unchecked Sendable {
                 let registry = columns[0]
                 guard registry == "MA-L" else { continue }
                 let assignment = columns[1].replacingOccurrences(of: "\"", with: "").uppercased()
-                let vendor = columns[2].replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let vendor = columns[2].replacingOccurrences(of: "\"", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 guard assignment.count == 6, !vendor.isEmpty else { continue }
                 cache[assignment] = vendor
             }
@@ -61,7 +62,10 @@ final class OUILookupService: OUILookupProviding, @unchecked Sendable {
             loaded = true
             LoggingService.info("OUILookupService: loaded \(self.vendorCache.count) OUI entries", category: .vendor)
         } catch {
-            LoggingService.warn("OUILookupService: failed to load oui.csv — \(error.localizedDescription)", category: .vendor)
+            LoggingService.warn(
+                "OUILookupService: failed to load oui.csv — \(error.localizedDescription)",
+                category: .vendor
+            )
             loaded = true
         }
     }
@@ -82,7 +86,7 @@ final class OUILookupService: OUILookupProviding, @unchecked Sendable {
                 inQuotes.toggle()
                 continue
             }
-            if char == "," && !inQuotes {
+            if char == ",", !inQuotes {
                 result.append(value)
                 value = ""
                 continue
@@ -98,9 +102,9 @@ private extension Bundle {
     /// Access the bundle that defines `OUILookupService` when available (useful for unit tests).
     static var moduleIfAvailable: Bundle? {
         #if SWIFT_PACKAGE
-        return Bundle.module
+            Bundle.module
         #else
-        return Bundle(for: BundleToken.self)
+            Bundle(for: BundleToken.self)
         #endif
     }
 }

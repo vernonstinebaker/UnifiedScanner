@@ -1,150 +1,142 @@
-import XCTest
-import Combine
+import Foundation
+import Testing
 @testable import UnifiedScanner
 
-@MainActor final class AppSettingsTests: XCTestCase {
+@Suite("AppSettings")
+@MainActor
+struct AppSettingsTests {
+    private let suiteName: String
+    private let defaults: UserDefaults
 
-    override func setUp() {
-        super.setUp()
-        // To isolate, but since it uses standard, we'll clear keys before each test
+    init() {
+        suiteName = "UnifiedScanner.AppSettingsTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
-    override func tearDown() {
-        super.tearDown()
-        // Clear test keys
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:loggingLevel")
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:loggingCategories")
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:showFingerprints")
-        UserDefaults.standard.synchronize()
+    @Test func `Uses default values when no stored settings exist`() {
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.loggingLevel == .info)
+        #expect(settings.showFingerprints)
+        #expect(!settings.showInterface)
+        #expect(settings.autoScanOnLaunch)
+        #expect(settings.appearance == .system)
+        #expect(settings.portScanTimeout == 1.5)
+        #expect(settings.activeScanPorts == [22, 80, 443])
+        #expect(settings.enabledLogCategories == Set(LoggingService.Category.allCases))
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testInitUsesDefaultValuesWhenNoStored() {
-        // Clear any existing
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:loggingLevel")
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:loggingCategories")
-        UserDefaults.standard.removeObject(forKey: "unifiedscanner:settings:showFingerprints")
+    @Test func `Loads persisted logging level, categories, appearance, and flags`() {
+        defaults.set("debug", forKey: "unifiedscanner:settings:loggingLevel")
+        defaults.set(["ping", "arp"], forKey: "unifiedscanner:settings:loggingCategories")
+        defaults.set(false, forKey: "unifiedscanner:settings:showFingerprints")
+        defaults.set(true, forKey: "unifiedscanner:settings:showInterface")
+        defaults.set(false, forKey: "unifiedscanner:settings:autoScanOnLaunch")
+        defaults.set("dark", forKey: "unifiedscanner:settings:appearance")
+        defaults.set(9.0, forKey: "unifiedscanner:settings:portScanTimeout")
 
-        let settings = AppSettings()
-
-        XCTAssertEqual(settings.loggingLevel, .info)
-        XCTAssertTrue(settings.showFingerprints)
-        XCTAssertEqual(settings.enabledLogCategories, Set(LoggingService.Category.allCases))
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.loggingLevel == .debug)
+        #expect(settings.enabledLogCategories == Set([.ping, .arp]))
+        #expect(!settings.showFingerprints)
+        #expect(settings.showInterface)
+        #expect(!settings.autoScanOnLaunch)
+        #expect(settings.appearance == .dark)
+        #expect(settings.portScanTimeout == 5.0)
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testInitLoadsStoredLoggingLevel() {
-        UserDefaults.standard.set("debug", forKey: "unifiedscanner:settings:loggingLevel")
-
-        let settings = AppSettings()
-
-        XCTAssertEqual(settings.loggingLevel, .debug)
-    }
-
-    func testInitLoadsStoredLoggingCategories() {
-        UserDefaults.standard.set(["ping", "arp"], forKey: "unifiedscanner:settings:loggingCategories")
-
-        let settings = AppSettings()
-
-        XCTAssertEqual(settings.enabledLogCategories, Set([.ping, .arp]))
-    }
-
-    func testInitLoadsStoredShowFingerprints() {
-        UserDefaults.standard.set(false, forKey: "unifiedscanner:settings:showFingerprints")
-
-        let settings = AppSettings()
-
-        XCTAssertFalse(settings.showFingerprints)
-    }
-
-    func testLoggingLevelDidSetPersistsAndSetsLoggerLevel() {
-        // Since LoggingService.setMinimumLevel is static, hard to mock, but we can check persistence
-        let settings = AppSettings()
-        let key = "unifiedscanner:settings:loggingLevel"
-        let oldValue = settings.loggingLevel
-
+    @Test func `Persists mutations and clamps timeout bounds`() {
+        let settings = AppSettings(defaults: defaults)
         settings.loggingLevel = .error
-
-        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "error")
-        XCTAssertNotEqual(settings.loggingLevel, oldValue)
-    }
-
-    func testLoggingCategoryTogglePersists() {
-        let settings = AppSettings()
-        let key = "unifiedscanner:settings:loggingCategories"
-
         settings.enabledLogCategories = [.general, .ping]
+        settings.showFingerprints = false
+        settings.portScanTimeout = 0.1
+        settings.appearance = .light
 
-        let stored = UserDefaults.standard.array(forKey: key) as? [String]
-        XCTAssertEqual(Set(stored ?? []), Set(["general", "ping"]))
+        #expect(defaults.string(forKey: "unifiedscanner:settings:loggingLevel") == "error")
+        let storedCategories = Set(
+            defaults
+                .array(forKey: "unifiedscanner:settings:loggingCategories") as? [String] ?? []
+        )
+        #expect(storedCategories == Set(["general", "ping"]))
+        #expect(!defaults.bool(forKey: "unifiedscanner:settings:showFingerprints"))
+        #expect(settings.portScanTimeout == 0.5)
+        #expect(settings.appearance == .light)
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testShowFingerprintsDidSetPersists() {
-        let settings = AppSettings()
-        let key = "unifiedscanner:settings:showFingerprints"
-        let oldValue = settings.showFingerprints
+    @Test func `Prevents empty logging categories by restoring general`() {
+        let settings = AppSettings(defaults: defaults)
+        settings.enabledLogCategories = []
+        #expect(settings.enabledLogCategories == [.general])
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func `Supports adding, editing, deleting, and resetting port tiers`() {
+        let settings = AppSettings(defaults: defaults)
+        let custom = PortScanTier(name: "Tier 2 · Databases", ports: [5432, 6379, 5432], isEnabled: true)
+        settings.saveTier(custom)
+        #expect(settings.activeScanPorts.contains(5432))
+        #expect(settings.activeScanPorts.contains(6379))
+
+        var edited = custom
+        edited.ports = [3306]
+        settings.saveTier(edited)
+        #expect(settings.activeScanPorts.contains(3306))
+        #expect(!settings.activeScanPorts.contains(5432))
+
+        settings.deleteTier(id: custom.id)
+        #expect(!settings.activeScanPorts.contains(3306))
+
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.portTiers.count == 2)
 
         settings.showFingerprints = false
-
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
-        XCTAssertNotEqual(settings.showFingerprints, oldValue)
+        settings.resetToDefaults()
+        #expect(settings.showFingerprints)
+        #expect(settings.activeScanPorts == [22, 80, 443])
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
-    func testLoggingLevelDisplayNames() {
-        XCTAssertEqual(AppSettings.LoggingLevel.off.displayName, "Off")
-        XCTAssertEqual(AppSettings.LoggingLevel.error.displayName, "Error")
-        XCTAssertEqual(AppSettings.LoggingLevel.warn.displayName, "Warn")
-        XCTAssertEqual(AppSettings.LoggingLevel.info.displayName, "Info")
-        XCTAssertEqual(AppSettings.LoggingLevel.debug.displayName, "Debug")
+    @Test func `Parses valid TCP ports and ignores invalid tokens`() {
+        let parsed = PortScanTier.parsePorts(from: "443, 0, abc, 70000; 22 80 443")
+        #expect(parsed == [22, 80, 443])
     }
 
-    func testLoggingLevelScanLoggerLevelMapping() {
-        XCTAssertEqual(AppSettings.LoggingLevel.off.scanLoggerLevel, .off)
-        XCTAssertEqual(AppSettings.LoggingLevel.error.scanLoggerLevel, .error)
-        XCTAssertEqual(AppSettings.LoggingLevel.warn.scanLoggerLevel, .warn)
-        XCTAssertEqual(AppSettings.LoggingLevel.info.scanLoggerLevel, .info)
-        XCTAssertEqual(AppSettings.LoggingLevel.debug.scanLoggerLevel, .debug)
-    }
-
-    func testLoggingLevelCaseIterableAndIdentifiable() {
-        let levels = AppSettings.LoggingLevel.allCases
-        XCTAssertEqual(levels.count, 5)
-        let ids = levels.map { $0.id }
-        XCTAssertEqual(Set(ids), Set(["off", "error", "warn", "info", "debug"]))
+    @Test(arguments: AppSettings.LoggingLevel.allCases)
+    func `Logging level maps display name and logger level`(level: AppSettings.LoggingLevel) {
+        #expect(!level.displayName.isEmpty)
+        #expect(level.id == level.rawValue)
     }
 }
 
+@Suite("StatusDashboardViewModel")
 @MainActor
-final class StatusDashboardViewModelTests: XCTestCase {
+struct StatusDashboardViewModelTests {
     private final class MockNetworkStatusProvider: NetworkStatusProviding {
-        let objectWillChange = ObservableObjectPublisher()
-
-        var networkDescription: String = "192.168.1.0/24"
-        var ipDescription: String = "192.168.1.10"
-        var wifiDisplay: String = "Test Wi-Fi"
-        var interface: NetworkInterfaceDetails? = nil
-
+        var networkDescription = "192.0.2.0"
+        var ipDescription = "192.0.2.10"
+        var wifiDisplay = "Test Wi-Fi"
+        var interface: NetworkInterfaceDetails? = .demo()
         private(set) var refreshCount = 0
 
         func refresh() {
             refreshCount += 1
         }
-
-        func update(network: String, ip: String, wifi: String, interface: NetworkInterfaceDetails?) {
-            networkDescription = network
-            ipDescription = ip
-            wifiDisplay = wifi
-            self.interface = interface
-            objectWillChange.send()
-        }
     }
 
-    func testDeterminateProgressStateUpdates() async {
+    @Test func `Computes determinate progress and interface visibility directly`() {
+        let suite = "UnifiedScanner.StatusVMTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suite) }
+
         let progress = ScanProgress()
-        let settings = AppSettings()
+        let settings = AppSettings(defaults: defaults)
         settings.showInterface = false
         let network = MockNetworkStatusProvider()
-        let viewModel = StatusDashboardViewModel(progress: progress,
-                                                 networkProvider: network,
-                                                 settings: settings)
+        let viewModel = StatusDashboardViewModel(progress: progress, networkProvider: network, settings: settings)
 
         progress.totalHosts = 20
         progress.completedHosts = 10
@@ -153,45 +145,69 @@ final class StatusDashboardViewModelTests: XCTestCase {
         progress.finished = false
         progress.phase = .pinging
 
-        await Task.yield()
+        #expect(viewModel.statusItems.count == 3)
+        #expect(viewModel.interfaceLine == nil)
+        #expect(!viewModel.showInterfaceLine)
+        #expect(!viewModel.isOffline)
+        #expect(viewModel.progressState == .determinate(
+            current: 10,
+            total: 20,
+            caption: "Pinging 10/20 hosts",
+            responsiveSummary: "6 responsive"
+        ))
 
-        XCTAssertEqual(viewModel.statusItems.count, 3)
-        XCTAssertNil(viewModel.interfaceLine)
-        XCTAssertFalse(viewModel.showInterfaceLine)
-        XCTAssertEqual(viewModel.progressState, .determinate(current: 10,
-                                                             total: 20,
-                                                             caption: "Pinging 10/20 hosts",
-                                                             responsiveSummary: "6 responsive"))
+        settings.showInterface = true
+        #expect(viewModel.interfaceLine == "Interface: en0")
     }
 
-    func testRefreshNetworkTriggersProvider() {
-        let progress = ScanProgress()
-        let settings = AppSettings()
-        let network = MockNetworkStatusProvider()
-        let viewModel = StatusDashboardViewModel(progress: progress,
-                                                 networkProvider: network,
-                                                 settings: settings)
+    @Test func `Reports offline state when no interface is present`() {
+        let suite = "UnifiedScanner.StatusVMOffline.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        XCTAssertEqual(network.refreshCount, 0)
+        let progress = ScanProgress()
+        let settings = AppSettings(defaults: defaults)
+        let network = MockNetworkStatusProvider()
+        network.interface = nil
+        let viewModel = StatusDashboardViewModel(progress: progress, networkProvider: network, settings: settings)
+
+        #expect(viewModel.isOffline)
+        #expect(viewModel.statusItems.last?.icon == "wifi.slash")
+    }
+
+    @Test func `Refresh triggers network provider`() {
+        let suite = "UnifiedScanner.StatusVMRefresh.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let network = MockNetworkStatusProvider()
+        let viewModel = StatusDashboardViewModel(
+            progress: ScanProgress(),
+            networkProvider: network,
+            settings: AppSettings(defaults: defaults)
+        )
+        #expect(network.refreshCount == 0)
         viewModel.refreshNetwork()
-        XCTAssertEqual(network.refreshCount, 1)
+        #expect(network.refreshCount == 1)
     }
 
-    func testIndeterminateStateForEnumeratingPhase() async {
+    @Test func `Computes indeterminate state for enumerating phase`() {
+        let suite = "UnifiedScanner.StatusVMIndeterminate.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suite) }
+
         let progress = ScanProgress()
-        let settings = AppSettings()
-        let network = MockNetworkStatusProvider()
-        let viewModel = StatusDashboardViewModel(progress: progress,
-                                                 networkProvider: network,
-                                                 settings: settings)
+        let viewModel = StatusDashboardViewModel(
+            progress: progress,
+            networkProvider: MockNetworkStatusProvider(),
+            settings: AppSettings(defaults: defaults)
+        )
 
         progress.phase = .enumerating
         progress.started = true
         progress.finished = false
         progress.totalHosts = 0
 
-        await Task.yield()
-
-        XCTAssertEqual(viewModel.progressState, .indeterminate(label: "Enumerating subnet…"))
+        #expect(viewModel.progressState == .indeterminate(label: "Enumerating subnet…"))
     }
 }

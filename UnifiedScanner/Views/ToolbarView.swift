@@ -1,37 +1,67 @@
 import SwiftUI
 
-@MainActor struct ToolbarView {
+struct ToolbarActions {
+    let startBonjour: () -> Void
+    let stopBonjour: () -> Void
+    let startScan: () -> Void
+    let stopScan: () -> Void
+    let exportSnapshot: () -> Void
+}
+
+@MainActor
+struct ToolbarView {
     @ToolbarContentBuilder
-    static func toolbarContent(isBonjourRunning: Binding<Bool>, isScanRunning: Binding<Bool>, startBonjour: @escaping () -> Void, stopBonjour: @escaping () -> Void, startScan: @escaping () -> Void, stopScan: @escaping () -> Void, saveSnapshot: @escaping () -> Void, showSettings: Binding<Bool>) -> some ToolbarContent {
+    static func toolbarContent(
+        isBonjourRunning: Binding<Bool>,
+        isScanRunning: Binding<Bool>,
+        showSettings: Binding<Bool>,
+        actions: ToolbarActions
+    ) -> some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Button(action: { if isBonjourRunning.wrappedValue { stopBonjour() } else { startBonjour() } }) {
-                Label(isBonjourRunning.wrappedValue ? "Stop Bonjour" : "Start Bonjour", systemImage: isBonjourRunning.wrappedValue ? "wifi.slash" : "dot.radiowaves.left.and.right")
+            Button {
+                if isBonjourRunning.wrappedValue { actions.stopBonjour() } else { actions.startBonjour() }
+            } label: {
+                Label(
+                    isBonjourRunning.wrappedValue ? "Stop Bonjour" : "Start Bonjour",
+                    systemImage: isBonjourRunning.wrappedValue ? "wifi.slash" : "dot.radiowaves.left.and.right"
+                )
             }
-#if os(macOS)
-            .help(isBonjourRunning.wrappedValue ? "Stop Bonjour" : "Start Bonjour")
-#endif
+            .keyboardShortcut("b", modifiers: .command)
+            #if os(macOS)
+                .help(isBonjourRunning.wrappedValue ? "Stop Bonjour (⌘B)" : "Start Bonjour (⌘B)")
+            #endif
 
-            Button(action: { if isScanRunning.wrappedValue { stopScan() } else { startScan() } }) {
-                Label(isScanRunning.wrappedValue ? "Stop Scan" : "Run Scan", systemImage: isScanRunning.wrappedValue ? "stop.circle" : "arrow.clockwise")
+            Button {
+                if isScanRunning.wrappedValue { actions.stopScan() } else { actions.startScan() }
+            } label: {
+                Label(
+                    isScanRunning.wrappedValue ? "Stop Scan" : "Run Scan",
+                    systemImage: isScanRunning.wrappedValue ? "stop.circle" : "arrow.clockwise"
+                )
             }
-#if os(macOS)
-            .help(isScanRunning.wrappedValue ? "Stop Scan" : "Run Scan")
-#endif
+            .keyboardShortcut("r", modifiers: .command)
+            #if os(macOS)
+                .help(isScanRunning.wrappedValue ? "Stop Scan (⌘R)" : "Run Scan (⌘R)")
+            #endif
 
-            Button(action: saveSnapshot) {
-                Label("Save", systemImage: "externaldrive")
+            Button(action: actions.exportSnapshot) {
+                Label("Export", systemImage: "square.and.arrow.up")
             }
-#if os(macOS)
-            .help("Persist snapshot now")
-#endif
+            .keyboardShortcut("e", modifiers: .command)
+            #if os(macOS)
+                .help("Export JSON snapshot (⌘E)")
+            #endif
 
-            Button { showSettings.wrappedValue = true } label: {
-                Image(systemName: "gearshape")
+            Button {
+                showSettings.wrappedValue = true
+            } label: {
+                Label("Settings", systemImage: "gearshape")
             }
             .accessibilityLabel("Settings")
-#if os(iOS)
             .keyboardShortcut(",", modifiers: .command)
-#endif
+            #if os(macOS)
+                .help("Settings (⌘,)")
+            #endif
         }
     }
 }

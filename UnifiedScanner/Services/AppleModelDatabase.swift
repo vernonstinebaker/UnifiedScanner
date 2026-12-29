@@ -37,7 +37,8 @@ final class AppleModelDatabase: @unchecked Sendable {
 
     private func loadIfNeeded() {
         if loaded { return }
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         if loaded { return }
         let candidateFiles = ["appledevices"]
         var raws: [String] = []
@@ -47,12 +48,18 @@ final class AppleModelDatabase: @unchecked Sendable {
                     let s = try String(contentsOf: url, encoding: .utf8)
                     raws.append(s)
                 } catch {
-                    LoggingService.warn("AppleModelDatabase: failed to read \(name).csv — \(error.localizedDescription)", category: .vendor)
+                    LoggingService.warn(
+                        "AppleModelDatabase: failed to read \(name).csv — \(error.localizedDescription)",
+                        category: .vendor
+                    )
                 }
             }
         }
         guard !raws.isEmpty else {
-            LoggingService.warn("AppleModelDatabase: no apple model CSV resources found (looked for \(candidateFiles.joined(separator: ", ")))", category: .vendor)
+            LoggingService.warn(
+                "AppleModelDatabase: no apple model CSV resources found (looked for \(candidateFiles.joined(separator: ", ")))",
+                category: .vendor
+            )
             loaded = true
             return
         }
@@ -72,7 +79,7 @@ final class AppleModelDatabase: @unchecked Sendable {
         }
         parseAndBuild(raw: merged)
         loaded = true
-        let loadedCount = self.idToName.count
+        let loadedCount = idToName.count
         let fileCount = raws.count
         let logMessage = "AppleModelDatabase: loaded \(loadedCount) Apple model identifiers from \(fileCount) file(s)"
         LoggingService.info(logMessage, category: .vendor)
@@ -89,7 +96,10 @@ final class AppleModelDatabase: @unchecked Sendable {
             guard !trimmed.isEmpty else { continue }
             let cols = parseCSVLine(trimmed)
             guard cols.count >= 3 else {
-                LoggingService.warn("AppleModelDatabase: skipped invalid row with \(cols.count) columns: \(trimmed)", category: .vendor)
+                LoggingService.warn(
+                    "AppleModelDatabase: skipped invalid row with \(cols.count) columns: \(trimmed)",
+                    category: .vendor
+                )
                 continue
             }
             let deviceType = cols[0].trimmingCharacters(in: .whitespaces)
@@ -110,7 +120,7 @@ final class AppleModelDatabase: @unchecked Sendable {
             let nextIndex = line.index(after: i)
             if char == "\"" {
                 // Check for escaped quote: if next is \", don't toggle, append \"
-                if nextIndex < line.endIndex && line[nextIndex] == "\"" {
+                if nextIndex < line.endIndex, line[nextIndex] == "\"" {
                     value.append(char)
                     value.append(line[nextIndex])
                     i = line.index(after: nextIndex)
@@ -120,7 +130,7 @@ final class AppleModelDatabase: @unchecked Sendable {
                 i = nextIndex
                 continue
             }
-            if char == "," && !inQuotes {
+            if char == ",", !inQuotes {
                 result.append(value)
                 value = ""
                 i = nextIndex
@@ -142,10 +152,11 @@ final class AppleModelDatabase: @unchecked Sendable {
 private extension Bundle {
     static var us_moduleIfAvailable: Bundle? {
         #if SWIFT_PACKAGE
-        return Bundle.module
+            Bundle.module
         #else
-        return Bundle(for: BundleToken_AppleModelDB.self)
+            Bundle(for: AppleModelDatabaseBundleToken.self)
         #endif
     }
 }
-private final class BundleToken_AppleModelDB {}
+
+private final class AppleModelDatabaseBundleToken {}

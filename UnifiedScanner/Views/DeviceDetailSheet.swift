@@ -3,13 +3,15 @@ import SwiftUI
 struct DeviceDetailSheet: View {
     let device: Device
     let settings: AppSettings
+    var onRename: ((String?) -> Void)?
+
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            UnifiedDeviceDetail(device: device, settings: settings)
+            UnifiedDeviceDetail(device: device, settings: settings, onRename: onRename)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }

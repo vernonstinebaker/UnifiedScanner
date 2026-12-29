@@ -1,7 +1,7 @@
 import Foundation
 import Network
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 
 struct SSHFingerprintKey: Hashable, Sendable {
@@ -24,83 +24,97 @@ protocol SSHHostKeyCollecting: Sendable {
 
 struct DefaultSSHHostKeyCollector: SSHHostKeyCollecting {
     func collect(target: SSHFingerprintTarget, timeout: TimeInterval) async -> [String: String] {
-#if os(macOS)
-        let keyscanPath = "/usr/bin/ssh-keyscan"
-        guard FileManager.default.isExecutableFile(atPath: keyscanPath) else { return [:] }
+        #if os(macOS)
+            let keyscanPath = "/usr/bin/ssh-keyscan"
+            guard FileManager.default.isExecutableFile(atPath: keyscanPath) else { return [:] }
 
-        do {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: keyscanPath)
-            process.arguments = ["-p", "\(target.port)", "-T", "\(max(Int(timeout), 1))", "-t", "rsa,ecdsa,ed25519", target.host]
+            do {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: keyscanPath)
+                process.arguments = [
+                    "-p",
+                    "\(target.port)",
+                    "-T",
+                    "\(max(Int(timeout), 1))",
+                    "-t",
+                    "rsa,ecdsa,ed25519",
+                    target.host
+                ]
 
-            let stdout = Pipe()
-            process.standardOutput = stdout
-            process.standardError = Pipe()
+                let stdout = Pipe()
+                process.standardOutput = stdout
+                process.standardError = Pipe()
 
-            try process.run()
-
-            let data = try await readOutput(pipe: stdout, timeout: timeout)
-            process.terminate()
-
-            guard let output = String(data: data, encoding: .utf8) else { return [:] }
-            return parseOutput(output)
-        } catch {
-            return [:]
-        }
-#else
-        _ = timeout
-        return [:]
-#endif
-    }
-
-#if os(macOS)
-    private func readOutput(pipe: Pipe, timeout: TimeInterval) async throws -> Data {
-        try await withThrowingTaskGroup(of: Data.self) { group in
-            group.addTask {
-                var buffer = Data()
-                while true {
-                    let chunk = pipe.fileHandleForReading.availableData
-                    if chunk.isEmpty { break }
-                    buffer.append(chunk)
+                try process.run()
+                defer {
+                    if process.isRunning {
+                        process.terminate()
+                    }
                 }
-                return buffer
+
+                let data = try await readOutput(pipe: stdout, timeout: timeout)
+                guard let output = String(data: data, encoding: .utf8) else { return [:] }
+                return parseOutput(output)
+            } catch {
+                return [:]
             }
-            group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                throw CancellationError()
-            }
-            let result = try await group.next()!
-            group.cancelAll()
-            return result
-        }
+        #else
+            _ = timeout
+            return [:]
+        #endif
     }
 
-    private func parseOutput(_ output: String) -> [String: String] {
-        var results: [String: String] = [:]
-        for line in output.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
-            let parts = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-            guard parts.count >= 3 else { continue }
-            let algorithm = parts[1].lowercased()
-            let keyData = parts[2]
-            guard let fingerprint = sha256Fingerprint(base64: keyData) else { continue }
-            let key = "ssh.hostkey.\(algorithm).sha256"
-            results[key] = fingerprint
+    #if os(macOS)
+        private func readOutput(pipe: Pipe, timeout: TimeInterval) async throws -> Data {
+            try await withThrowingTaskGroup(of: Data.self) { group in
+                group.addTask {
+                    var buffer = Data()
+                    while true {
+                        let chunk = pipe.fileHandleForReading.availableData
+                        if chunk.isEmpty { break }
+                        buffer.append(chunk)
+                    }
+                    return buffer
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                    throw CancellationError()
+                }
+                guard let result = try await group.next() else {
+                    group.cancelAll()
+                    return Data()
+                }
+                group.cancelAll()
+                return result
+            }
         }
-        return results
-    }
 
-    private func sha256Fingerprint(base64: String) -> String? {
-        guard let raw = Data(base64Encoded: base64) else { return nil }
-#if canImport(CryptoKit)
-        let digest = SHA256.hash(data: raw)
-        return Data(digest).base64EncodedString()
-#else
-        return raw.base64EncodedString()
-#endif
-    }
-#endif
+        private func parseOutput(_ output: String) -> [String: String] {
+            var results: [String: String] = [:]
+            for line in output.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+                let parts = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                guard parts.count >= 3 else { continue }
+                let algorithm = parts[1].lowercased()
+                let keyData = parts[2]
+                guard let fingerprint = sha256Fingerprint(base64: keyData) else { continue }
+                let key = "ssh.hostkey.\(algorithm).sha256"
+                results[key] = fingerprint
+            }
+            return results
+        }
+
+        private func sha256Fingerprint(base64: String) -> String? {
+            guard let raw = Data(base64Encoded: base64) else { return nil }
+            #if canImport(CryptoKit)
+                let digest = SHA256.hash(data: raw)
+                return Data(digest).base64EncodedString()
+            #else
+                return raw.base64EncodedString()
+            #endif
+        }
+    #endif
 }
 
 // MARK: - SSH Host Key Service
@@ -116,10 +130,12 @@ final class SSHHostKeyService {
     private var pending: Set<SSHFingerprintKey> = []
     private var lastRun: [SSHFingerprintKey: Date] = [:]
 
-    init(mutationBus: DeviceMutationBus,
-         collector: SSHHostKeyCollecting? = nil,
-         cooldown: TimeInterval = 3600,
-         timeout: TimeInterval = 3.0) {
+    init(
+        mutationBus: DeviceMutationBus,
+        collector: SSHHostKeyCollecting? = nil,
+        cooldown: TimeInterval = 3600,
+        timeout: TimeInterval = 3.0
+    ) {
         self.mutationBus = mutationBus
         self.collector = collector ?? DefaultSSHHostKeyCollector()
         self.cooldown = cooldown
@@ -130,10 +146,10 @@ final class SSHHostKeyService {
         guard listenerTask == nil else { return }
         listenerTask = Task { [weak self] in
             guard let self else { return }
-            let stream = self.mutationBus.mutationStream(includeBuffered: false)
+            let stream = mutationBus.mutationStream(includeBuffered: false)
             for await mutation in stream {
                 if Task.isCancelled { break }
-                await self.handle(mutation: mutation)
+                await handle(mutation: mutation)
             }
         }
     }
@@ -152,7 +168,7 @@ final class SSHHostKeyService {
     }
 
     private func handle(mutation: DeviceMutation) async {
-        guard case .change(let change) = mutation else { return }
+        guard case let .change(change) = mutation else { return }
         let device = change.after
         guard let host = canonicalHost(for: device) else { return }
         process(device: device, host: host, force: false)
@@ -172,8 +188,8 @@ final class SSHHostKeyService {
     private func scheduleFingerprint(for target: SSHFingerprintTarget, key: SSHFingerprintKey) {
         Task.detached(priority: .background) { [weak self] in
             guard let self else { return }
-            let entries = await self.collector.collect(target: target, timeout: self.timeout)
-            await self.handleResult(entries: entries, target: target, key: key)
+            let entries = await collector.collect(target: target, timeout: timeout)
+            await handleResult(entries: entries, target: target, key: key)
         }
     }
 
@@ -193,22 +209,24 @@ final class SSHHostKeyService {
         updatedSources.insert(.portScan)
 
         let now = Date()
-        let update = Device(id: target.device.id,
-                            primaryIP: target.device.primaryIP,
-                            ips: target.device.ips,
-                            hostname: target.device.hostname,
-                            macAddress: target.device.macAddress,
-                            vendor: target.device.vendor,
-                            modelHint: target.device.modelHint,
-                            classification: target.device.classification,
-                            discoverySources: updatedSources,
-                            rttMillis: nil,
-                            services: [],
-                            openPorts: [],
-                            fingerprints: delta,
-                            firstSeen: target.device.firstSeen,
-                            lastSeen: now,
-                            isOnlineOverride: target.device.isOnline ? target.device.isOnlineOverride : true)
+        let update = Device(
+            id: target.device.id,
+            primaryIP: target.device.primaryIP,
+            ips: target.device.ips,
+            hostname: target.device.hostname,
+            macAddress: target.device.macAddress,
+            vendor: target.device.vendor,
+            modelHint: target.device.modelHint,
+            classification: target.device.classification,
+            discoverySources: updatedSources,
+            rttMillis: nil,
+            services: [],
+            openPorts: [],
+            fingerprints: delta,
+            firstSeen: target.device.firstSeen,
+            lastSeen: now,
+            isOnlineOverride: target.device.isOnline ? target.device.isOnlineOverride : true
+        )
 
         let changed: Set<DeviceField> = [.fingerprints, .discoverySources, .lastSeen]
         let change = DeviceChange(before: nil, after: update, changed: changed, source: .portScan)

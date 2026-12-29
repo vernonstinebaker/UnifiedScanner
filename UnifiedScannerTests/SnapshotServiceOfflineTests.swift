@@ -1,51 +1,63 @@
-import XCTest
+import Foundation
+import Testing
 @testable import UnifiedScanner
 
-@MainActor final class SnapshotServiceOfflineTests: XCTestCase {
-    func testDeviceMarkedOfflineAfterGraceInterval() async {
-        // This test verifies the offline logic behavior and explains why devices
-        // may not be marked offline in practice due to the upsert operation
-        // always updating lastSeen to the current time.
-        
-        let store = SnapshotService(persistence: EphemeralPersistence(), offlineCheckInterval: 0.05, onlineGraceInterval: 0.1)
-        
-        // Create a device that should theoretically be marked offline:
-        // - Has isOnlineOverride=true (so it will be processed by offline sweep)
-        // - Has old lastSeen (older than grace interval)
-        let testDevice = Device(
+@Suite("SnapshotServiceOffline")
+@MainActor
+struct SnapshotServiceOfflineTests {
+    @Test func `Marks stale device offline during sweep with controlled clock`() async throws {
+        let clock = MutableSnapshotClock(now: Date(timeIntervalSince1970: 1_767_000_000))
+        let store = SnapshotService(
+            persistence: EphemeralPersistence(),
+            offlineCheckInterval: 0.05,
+            onlineGraceInterval: 10,
+            clock: clock
+        )
+
+        var device = Device(
             primaryIP: "192.168.1.100",
             ips: ["192.168.1.100"],
-            hostname: "test-device.local",
+            hostname: "node.example.local",
             discoverySources: [.arp]
         )
-        
-        // Set old lastSeen and online override BEFORE upsert
-        var mutableTestDevice = testDevice
-        mutableTestDevice.lastSeen = Date().addingTimeInterval(-0.5) // 0.5 seconds ago
-        mutableTestDevice.isOnlineOverride = true // Online override
-        
-        await store.upsert(mutableTestDevice)
-        
-        // Get the stored device and verify its state
-        let storedDevice = store.devices.first { $0.id == testDevice.id }!
-        
-        // The upsert operation updates lastSeen to current time, so devices are always "recent"
-        XCTAssertEqual(storedDevice.isOnlineOverride, true, "Device should have online override")
-        XCTAssertNotNil(storedDevice.lastSeen, "Device should have lastSeen value")
-        
-        // Due to upsert updating lastSeen, the device will not meet offline conditions
-        // This explains why the original test was failing - devices are never "old" enough
-        let timeSinceLastSeen = abs(storedDevice.lastSeen!.timeIntervalSinceNow)
-        let meetsOfflineConditions = storedDevice.isOnlineOverride == true &&
-                                   storedDevice.lastSeen != nil &&
-                                   timeSinceLastSeen > 0.1 // Older than grace interval
-        
-        // This test now documents the actual behavior rather than expecting offline marking
-        // that cannot occur due to the upsert logic
-        XCTAssertFalse(meetsOfflineConditions, "Device should NOT meet offline conditions due to upsert updating lastSeen")
-        
-        // The key insight: The offline sweep logic is correct, but upsert prevents devices
-        // from ever being old enough to trigger offline marking
-        XCTAssertTrue(timeSinceLastSeen < 0.1, "Device lastSeen was updated by upsert, making it 'recent'")
+        device.isOnlineOverride = true
+        await store.upsert(device)
+
+        let stored = try #require(store.devices.first { $0.id == device.id })
+        #expect(stored.isOnlineOverride == true)
+
+        // Advance clock past grace interval and allow heartbeat sweep to run.
+        clock.advance(by: 20)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+
+        let afterSweep = try #require(store.devices.first { $0.id == device.id })
+        #expect(afterSweep.isOnlineOverride == false)
+    }
+}
+
+private final class MutableSnapshotClock: SnapshotClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(now: Date) {
+        current = now
+    }
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    func advance(by seconds: TimeInterval) {
+        lock.lock()
+        current = current.addingTimeInterval(seconds)
+        lock.unlock()
+    }
+
+    func sleep(seconds: TimeInterval) async {
+        guard seconds > 0 else { return }
+        let nanoseconds = UInt64((seconds * 1_000_000_000).rounded())
+        try? await Task.sleep(nanoseconds: nanoseconds)
     }
 }

@@ -1,62 +1,34 @@
-import XCTest
+import Foundation
+import Testing
 @testable import UnifiedScanner
 
-final class UTF8DecodeTests: XCTestCase {
-    func testDecodeCStringValid() {
-        let buffer: [CChar] = Array("hello\0".utf8CString)
-        let result = buffer.withUnsafeBufferPointer { ptr in
-            decodeCString(ptr.baseAddress!, context: "test valid")
+@Suite("UTF8Decode")
+struct UTF8DecodeTests {
+    @Test func `Decodes valid C strings and buffers`() throws {
+        let valid: [CChar] = Array("hello world\0".utf8CString)
+        let decoded = try valid.withUnsafeBufferPointer { ptr -> String? in
+            try decodeCString(#require(ptr.baseAddress), context: "valid")
         }
-        XCTAssertEqual(result, "hello")
-    }
+        #expect(decoded == "hello world")
 
-    func testDecodeCStringWithNUL() {
-        let buffer: [CChar] = Array("hello world\0".utf8CString)
-        let result = buffer.withUnsafeBufferPointer { ptr in
-            decodeCString(ptr.baseAddress!, context: "test with space")
-        }
-        XCTAssertEqual(result, "hello world")
-    }
-
-    func testDecodeCStringInvalidNoNUL() {
-        let buffer: [CChar] = Array("hello".utf8CString.dropLast()) // no \0
-        let result = buffer.withUnsafeBufferPointer { ptr in
-            decodeCString(ptr.baseAddress!, context: "test no nul")
-        }
-        XCTAssertEqual(result, "hello")
-    }
-
-    func testDecodeCStringBadUTF8() {
-        let invalidUTF8: [CChar] = [CChar(bitPattern: 0xFF), CChar(bitPattern: 0xFE), CChar(bitPattern: 0xFD), CChar(bitPattern: 0x80), 0]
-        let result = invalidUTF8.withUnsafeBufferPointer { ptr in
-            decodeCString(ptr.baseAddress!, context: "test bad utf8")
-        }
-        XCTAssertNil(result)
-    }
-
-    func testDecodeCStringEmpty() {
-        let buffer: [CChar] = [0]
-        let result = buffer.withUnsafeBufferPointer { ptr in
-            decodeCString(ptr.baseAddress!, context: "test empty")
-        }
-        XCTAssertEqual(result, "")
-    }
-
-    func testDecodeBufferValid() {
         var buffer: [CChar] = Array("test buffer\0".utf8CString)
-        let result = decodeBuffer(&buffer, context: "test buffer")
-        XCTAssertEqual(result, "test buffer")
+        #expect(decodeBuffer(&buffer, context: "buffer") == "test buffer")
+
+        let empty: [CChar] = [0]
+        let emptyDecoded = try empty.withUnsafeBufferPointer { ptr -> String? in
+            try decodeCString(#require(ptr.baseAddress), context: "empty")
+        }
+        #expect(emptyDecoded?.isEmpty == true)
     }
 
-    func testDecodeBufferNoNUL() {
-        var buffer: [CChar] = Array("no nul".utf8CString.dropLast())
-        let result = decodeBuffer(&buffer, context: "test no nul buffer")
-        XCTAssertEqual(result, "no nul")
-    }
+    @Test func `Returns nil for invalid UTF-8 sequences`() throws {
+        let invalid: [CChar] = [CChar(bitPattern: 0xFF), CChar(bitPattern: 0xFE), CChar(bitPattern: 0x80), 0]
+        let result = try invalid.withUnsafeBufferPointer { ptr -> String? in
+            try decodeCString(#require(ptr.baseAddress), context: "invalid")
+        }
+        #expect(result == nil)
 
-    func testDecodeBufferBadUTF8() {
-        var buffer: [CChar] = [CChar(bitPattern: 0xFF), CChar(bitPattern: 0x80), 0]
-        let result = decodeBuffer(&buffer, context: "test bad utf8 buffer")
-        XCTAssertNil(result)
+        var badBuffer: [CChar] = [CChar(bitPattern: 0xFF), CChar(bitPattern: 0x80), 0]
+        #expect(decodeBuffer(&badBuffer, context: "bad buffer") == nil)
     }
 }

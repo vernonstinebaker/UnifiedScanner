@@ -7,15 +7,15 @@ public enum IPHeuristics {
     public static func bestDisplayIP(_ ips: Set<String>) -> String? {
         if ips.isEmpty { return nil }
         let ipv4Private = ips.filter { $0.isIPv4 && $0.isPrivateIPv4 }
-        if let best = ipv4Private.sorted(by: stableSort).first { return best }
-        let ipv4 = ips.filter { $0.isIPv4 }
-        if let best = ipv4.sorted(by: stableSort).first { return best }
+        if let best = ipv4Private.min(by: stableSort) { return best }
+        let ipv4 = ips.filter(\.isIPv4)
+        if let best = ipv4.min(by: stableSort) { return best }
         let ipv6 = ips.filter { $0.contains(":") }
-        return ipv6.sorted(by: stableSort).first ?? ips.sorted(by: stableSort).first
+        return ipv6.min(by: stableSort) ?? ips.min(by: stableSort)
     }
 
-    // Marked @inline(__always) and nonisolated to avoid unintended MainActor inference in Swift 6
-    internal static func stableSort(_ a: String, _ b: String) -> Bool { a < b }
+    /// Marked @inline(__always) and nonisolated to avoid unintended MainActor inference in Swift 6
+    static func stableSort(_ a: String, _ b: String) -> Bool { a < b }
 }
 
 extension String {
@@ -23,7 +23,7 @@ extension String {
         let components = string.components(separatedBy: ".")
         guard components.count == 4 else { return false }
         return components.allSatisfy { comp in
-            guard let num = Int(comp), (0...255).contains(num) else { return false }
+            guard let num = Int(comp), (0 ... 255).contains(num) else { return false }
             return true
         }
     }
@@ -35,7 +35,7 @@ extension String {
         guard parts.count == 4 else { return false }
         switch parts[0] {
         case 10: return true
-        case 172 where (16...31).contains(parts[1]): return true
+        case 172 where (16 ... 31).contains(parts[1]): return true
         case 192 where parts[1] == 168: return true
         default: return false
         }

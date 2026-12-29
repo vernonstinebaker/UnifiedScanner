@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -98,30 +97,36 @@ struct ClassificationServiceAdapter: ClassificationServiceProviding {
 }
 
 @MainActor
-final class AppEnvironment: ObservableObject {
-    let deviceMutationBus: DeviceMutationBus
-    let deviceMutationBusProvider: DeviceMutationBusProviding
-    let loggingService: LoggingServiceProviding
-    let classificationService: ClassificationServiceProviding
-    let mutationPublisher: DeviceMutationPublishing
-    let ouiLookupProvider: OUILookupProviding
+@Observable
+final class AppEnvironment {
+    @ObservationIgnored let deviceMutationBus: DeviceMutationBus
+    @ObservationIgnored let deviceMutationBusProvider: DeviceMutationBusProviding
+    @ObservationIgnored let loggingService: LoggingServiceProviding
+    @ObservationIgnored let classificationService: ClassificationServiceProviding
+    @ObservationIgnored let mutationPublisher: DeviceMutationPublishing
+    @ObservationIgnored let ouiLookupProvider: OUILookupProviding
 
-    init(deviceMutationBus: DeviceMutationBus = .shared,
-         loggingService: LoggingServiceProviding = LoggingServiceAdapter(),
-         classificationService: ClassificationServiceProviding = ClassificationServiceAdapter(),
-         ouiLookupProvider: OUILookupProviding = OUILookupService.shared) {
+    init(
+        deviceMutationBus: DeviceMutationBus = .shared,
+        loggingService: LoggingServiceProviding = LoggingServiceAdapter(),
+        classificationService: ClassificationServiceProviding = ClassificationServiceAdapter(),
+        ouiLookupProvider: OUILookupProviding = OUILookupService.shared
+    ) {
         self.deviceMutationBus = deviceMutationBus
-        self.deviceMutationBusProvider = DeviceMutationBusAdapter(bus: deviceMutationBus)
+        deviceMutationBusProvider = DeviceMutationBusAdapter(bus: deviceMutationBus)
         self.loggingService = loggingService
         self.classificationService = classificationService
-        self.mutationPublisher = DeviceMutationBusPublisher(bus: deviceMutationBus)
+        mutationPublisher = DeviceMutationBusPublisher(bus: deviceMutationBus)
         self.ouiLookupProvider = ouiLookupProvider
         self.classificationService.resetRulePipeline()
         self.classificationService.setOUILookupProvider(ouiLookupProvider)
     }
 
-    func makePortScanService() -> PortScanService {
-        PortScanService(mutationBus: deviceMutationBus)
+    func makePortScanService(
+        ports: [UInt16] = [22, 80, 443],
+        timeout: TimeInterval = 1.5
+    ) -> PortScanService {
+        PortScanService(mutationBus: deviceMutationBus, ports: ports, timeout: timeout)
     }
 
     func makeHTTPFingerprintService() -> HTTPFingerprintService {
@@ -132,11 +137,20 @@ final class AppEnvironment: ObservableObject {
         SSHHostKeyService(mutationBus: deviceMutationBus)
     }
 
-    func makeSnapshotService(persistenceKey: String = "unifiedscanner:devices:v1",
-                             persistence: DevicePersistence? = nil) -> SnapshotService {
-        SnapshotService(persistenceKey: persistenceKey,
-                        persistence: persistence,
-                        classification: ClassificationService.self,
-                        mutationPublisher: mutationPublisher)
+    func makeSnapshotService(
+        persistenceKey: String = "unifiedscanner:devices:v1",
+        persistence: DevicePersistence? = nil,
+        offlineCheckInterval: TimeInterval = 60,
+        allowDocumentationRanges: Bool = false
+    ) -> SnapshotService {
+        SnapshotService(
+            persistenceKey: persistenceKey,
+            persistence: persistence,
+            classification: ClassificationService.self,
+            offlineCheckInterval: offlineCheckInterval,
+            mutationPublisher: mutationPublisher,
+            ouiLookup: ouiLookupProvider,
+            allowDocumentationRanges: allowDocumentationRanges
+        )
     }
 }

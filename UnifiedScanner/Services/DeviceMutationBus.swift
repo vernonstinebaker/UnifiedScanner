@@ -30,7 +30,7 @@ public final class DeviceMutationBus {
 
     /// Get a stream of mutations, optionally including buffered events
     func mutationStream(includeBuffered: Bool = true) -> AsyncStream<DeviceMutation> {
-        return AsyncStream(bufferingPolicy: .bufferingOldest(bufferSize)) { continuation in
+        AsyncStream(bufferingPolicy: .bufferingOldest(bufferSize)) { continuation in
             let id = UUID()
             continuations[id] = continuation
 
@@ -53,7 +53,7 @@ public final class DeviceMutationBus {
     func clearBuffer() {
         buffer.removeAll()
     }
-    
+
     /// Reset all state - for testing only
     func resetForTesting() {
         buffer.removeAll()

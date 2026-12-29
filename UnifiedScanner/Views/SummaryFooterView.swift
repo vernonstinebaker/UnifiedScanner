@@ -6,32 +6,46 @@ struct SummaryFooterView: View {
     let serviceCount: Int
 
     var body: some View {
-        HStack {
-            StatBlock(count: deviceCount, title: "Devices")
-            Spacer()
-            StatBlock(count: onlineCount, title: "Online")
-            Spacer()
-            StatBlock(count: serviceCount, title: "Services")
+        HStack(spacing: 0) {
+            StatBlock(count: deviceCount, title: "Devices", tint: Theme.color(.accentPrimary))
+            divider
+            StatBlock(count: onlineCount, title: "Online", tint: Theme.color(.statusOnline))
+            divider
+            StatBlock(count: serviceCount, title: "Services", tint: Theme.color(.accentSecondary))
         }
-        .padding(.horizontal, Theme.space(.xl))
-        .padding(.vertical, Theme.space(.lg))
-        .background(.ultraThinMaterial)
-        .cornerRadius(Theme.radius(.xl))
+        .padding(.horizontal, Theme.space(.md))
+        .padding(.vertical, Theme.space(.sm))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius(.lg), style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.radius(.lg), style: .continuous)
+                .strokeBorder(Theme.color(.separator), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(deviceCount) devices, \(onlineCount) online, \(serviceCount) services")
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(Theme.color(.separator))
+            .frame(width: 1, height: 24)
     }
 }
 
 struct StatBlock: View {
     let count: Int
     let title: String
+    var tint: Color = Theme.color(.accentPrimary)
 
     var body: some View {
-        VStack(spacing: Theme.space(.xs)) {
+        VStack(spacing: 1) {
             Text("\(count)")
-                .font(Theme.Typography.title)
-                .foregroundColor(Theme.color(.accentPrimary))
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(tint)
             Text(title)
-                .font(Theme.Typography.caption)
-                .foregroundColor(Theme.color(.textSecondary))
+                .font(Theme.Typography.tag)
+                .foregroundStyle(Theme.color(.textSecondary))
         }
+        .frame(maxWidth: .infinity)
     }
 }

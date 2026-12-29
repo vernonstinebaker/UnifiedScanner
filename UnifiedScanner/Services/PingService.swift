@@ -10,11 +10,13 @@ public struct PingConfig: Sendable {
     public let timeoutPerPing: TimeInterval
     public let payloadSize: Int
 
-    public init(host: String,
-                count: Int = 1,
-                interval: TimeInterval = 1.0,
-                timeoutPerPing: TimeInterval = 1.5,
-                payloadSize: Int = 32) {
+    public init(
+        host: String,
+        count: Int = 1,
+        interval: TimeInterval = 1.0,
+        timeoutPerPing: TimeInterval = 1.5,
+        payloadSize: Int = 32
+    ) {
         self.host = host
         self.count = max(1, count)
         self.interval = max(0.2, interval)
@@ -47,8 +49,6 @@ public struct PingMeasurement: Sendable, Equatable {
 public protocol PingService: Sendable {
     func pingStream(config: PingConfig) async -> AsyncStream<PingMeasurement>
 }
-
-
 
 public final class SimplePingKitService: PingService {
     public init() {}
@@ -83,8 +83,8 @@ private actor SimplePingStreamCoordinator {
     }
 
     func start() async {
-        let config = self.config
-        let logging = self.logging
+        let config = config
+        let logging = logging
         let actor = self
 
         let (client, configurationDescription) = await MainActor.run { () -> (SimplePingClient, String) in
@@ -97,7 +97,13 @@ private actor SimplePingStreamCoordinator {
                 maximumPings: config.count
             )
 
-            let description = String(format: "[SimplePing] start host=%@ count=%d interval=%.2f timeout=%.2f", config.host, config.count, config.interval, config.timeoutPerPing)
+            let description = String(
+                format: "[SimplePing] start host=%@ count=%d interval=%.2f timeout=%.2f",
+                config.host,
+                config.count,
+                config.interval,
+                config.timeoutPerPing
+            )
             client.start(
                 configuration: configuration,
                 onStateChange: { state in
@@ -118,7 +124,7 @@ private actor SimplePingStreamCoordinator {
     func finish() async {
         guard !finished else { return }
         finished = true
-        let client = self.client
+        let client = client
         self.client = nil
         await MainActor.run {
             client?.stop()
@@ -128,12 +134,14 @@ private actor SimplePingStreamCoordinator {
 
     private func handleStateChange(_ state: PingState) async {
         switch state {
-        case .failed(let error):
+        case let .failed(error):
             if logging { LoggingService.error("ping failed host=\(self.config.host) error=\(error)", category: .ping) }
-            let measurement = PingMeasurement(host: self.config.host,
-                                             sequence: 0,
-                                             status: .error(error.errorDescription),
-                                             timestamp: Date())
+            let measurement = PingMeasurement(
+                host: config.host,
+                sequence: 0,
+                status: .error(error.errorDescription),
+                timestamp: Date()
+            )
             continuation.yield(measurement)
             await finish()
         case .finished:
@@ -146,29 +154,43 @@ private actor SimplePingStreamCoordinator {
 
     private func handleEvent(_ event: PingEvent) async {
         switch event.kind {
-        case .received(let roundTrip, _, _):
+        case let .received(roundTrip, _, _):
             let millis = roundTrip * 1000.0
             if logging {
-                LoggingService.debug("received host=\(self.config.host) seq=\(event.sequence) rtt=\(String(format: "%.2f", millis))ms", category: .ping)
+                LoggingService.debug(
+                    "received host=\(self.config.host) seq=\(event.sequence) rtt=\(String(format: "%.2f", millis))ms",
+                    category: .ping
+                )
             }
-            let measurement = PingMeasurement(host: self.config.host,
-                                             sequence: Int(event.sequence),
-                                             status: .success(rttMillis: millis),
-                                             timestamp: event.timestamp)
+            let measurement = PingMeasurement(
+                host: config.host,
+                sequence: Int(event.sequence),
+                status: .success(rttMillis: millis),
+                timestamp: event.timestamp
+            )
             continuation.yield(measurement)
         case .timeout:
-            if logging { LoggingService.debug("timeout host=\(self.config.host) seq=\(event.sequence)", category: .ping) }
-            let measurement = PingMeasurement(host: self.config.host,
-                                             sequence: Int(event.sequence),
-                                             status: .timeout,
-                                             timestamp: event.timestamp)
+            if logging {
+                LoggingService.debug("timeout host=\(self.config.host) seq=\(event.sequence)", category: .ping)
+            }
+            let measurement = PingMeasurement(
+                host: config.host,
+                sequence: Int(event.sequence),
+                status: .timeout,
+                timestamp: event.timestamp
+            )
             continuation.yield(measurement)
-        case .failed(let error):
-            if logging { LoggingService.error("error host=\(self.config.host) seq=\(event.sequence) error=\(error)", category: .ping) }
-            let measurement = PingMeasurement(host: self.config.host,
-                                             sequence: Int(event.sequence),
-                                             status: .error(error.errorDescription),
-                                             timestamp: event.timestamp)
+        case let .failed(error):
+            if logging { LoggingService.error(
+                "error host=\(self.config.host) seq=\(event.sequence) error=\(error)",
+                category: .ping
+            ) }
+            let measurement = PingMeasurement(
+                host: config.host,
+                sequence: Int(event.sequence),
+                status: .error(error.errorDescription),
+                timestamp: event.timestamp
+            )
             continuation.yield(measurement)
             await finish()
         case .sent:

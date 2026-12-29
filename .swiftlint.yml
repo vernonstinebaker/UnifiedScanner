@@ -1,0 +1,89 @@
+included:
+  - UnifiedScanner
+  - UnifiedScannerTests
+  - UnifiedScannerUITests
+
+excluded:
+  - .git
+  - .build
+  - DerivedData
+  - UnifiedScanner.xcodeproj
+
+disabled_rules:
+  - trailing_whitespace
+  - identifier_name
+  - opening_brace
+
+opt_in_rules:
+  - empty_count
+  - explicit_init
+  - first_where
+  - flatmap_over_map_reduce
+  - force_cast
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - untyped_error_in_catch
+  - fatal_error_message
+  - redundant_nil_coalescing
+  - implicit_optional_initialization
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - modifier_order
+  - sorted_imports
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - empty_string
+  - last_where
+  - reduce_into
+
+line_length:
+  warning: 120
+  error: 160
+  ignores_comments: true
+  ignores_interpolated_strings: true
+
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+
+nesting:
+  type_level: 2
+  function_level: 3
+
+file_length:
+  warning: 350
+  error: 500
+
+type_body_length:
+  warning: 200
+  error: 300
+
+function_body_length:
+  warning: 60
+  error: 100
+
+function_parameter_count:
+  warning: 5
+  error: 6
+
+force_unwrapping: error
+force_cast: error
+force_try: error
+implicitly_unwrapped_optional: error
+
+custom_rules:
+  disable_requires_reason:
+    name: "SwiftLint Disable Requires Reason"
+    regex: 'swiftlint:disable(?![^\n]*//\s*reason:)'
+    message: "Every swiftlint:disable must include a '// reason: ...' justification comment."
+    severity: error
+  ai_no_empty_catch:
+    name: "No Empty Catch Block"
+    regex: 'catch\s*\{\s*\}'
+    message: "Empty catch blocks swallow errors silently; handle, log, or document why ignored."
+    severity: error
+
+strict: true
+allow_zero_lintable_files: false
+reporter: "xcode"
