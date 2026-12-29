@@ -60,7 +60,10 @@ extension UnifiedDeviceDetail {
                     }
                 }
                 if let vendor = device.vendor, !vendor.isEmpty {
-                    Text(device.modelHint.map { "\(vendor) · \($0)" } ?? vendor)
+                    let parts = [vendor, device.modelHint, device.classification?.formFactor?.rawValue.capitalized]
+                        .compactMap(\.self)
+                        .filter { !$0.isEmpty }
+                    Text(parts.joined(separator: " · "))
                         .font(Theme.Typography.subheadline)
                         .foregroundStyle(Theme.color(.textSecondary))
                 }

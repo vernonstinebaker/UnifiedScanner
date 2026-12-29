@@ -280,7 +280,10 @@ extension SettingsView {
                 Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Toggle("", isOn: isOn).toggleStyle(.switch).labelsHidden()
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .accessibilityLabel(title)
         }
         .padding(14)
         .background { InputSurface(cornerRadius: 12) }

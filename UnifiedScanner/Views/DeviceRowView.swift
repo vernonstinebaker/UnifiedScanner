@@ -21,7 +21,7 @@ struct DeviceRowView: View {
                 headerRow
                 metaRow
                 if !device.displayServices.isEmpty {
-                    ServiceTagsView(services: device.displayServices, device: device, maxVisible: 3)
+                    ServiceTagsView(services: device.displayServices, device: device, maxVisible: 2)
                         .padding(.top, 2)
                 }
             }

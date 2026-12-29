@@ -1,41 +1,58 @@
 # ISSUES.md — UnifiedScanner Issue Log
 
-## Open Issues (Discovered in Preflight)
+## Resolved in Phase 1–2 (Committed `a4b210d`)
 
-1. **[Build / Tests] `PortScanServiceTests.swift` fails under Swift 6.4.4 strict concurrency**
-   - Error: `Sending value of non-Sendable type '@concurrent () async -> ()' risks causing data races`.
-   - Status: Open — will fix while migrating to Swift Testing.
+1. **[Build / Tests] `PortScanServiceTests.swift` failed under Swift 6.4.4 strict concurrency**
+   - Migrated to Swift Testing with typed `Task<DeviceChange?, Never>` returning values instead of mutating captured variables.
 
-2. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
-   - `UnifiedScanner.entitlements` declares `com.apple.developer.networking.multicast`, `com.apple.developer.networking.wifi-info`, `com.apple.developer.icloud-container-identifiers` (empty), and `com.apple.developer.ubiquity-kvstore-identifier`.
-   - Signed Release builds for macOS device/local install require checking `-allowProvisioningUpdates` / entitlement validity or recording Apple Developer Portal capability approval in `NEEDS_HUMAN.md`.
-   - Status: Open — investigate in Phase 1/3.
+2. **[Fleet / Tooling] Missing `Inject Git Version` build phase, `.swiftlint.yml`, `.swiftformat`, and `Makefile`**
+   - Added conditional `Inject Git Version` script phase (`YYYY.M.D`, `YYYYMMDDNN`, `GitCommit`), `.swiftlint.yml`, `.swiftformat`, `Makefile`, and `Scripts/check_version.sh`. Verified output matches git metadata.
 
-3. **[Fleet / Tooling] Missing `Inject Git Version` build phase, `.swiftlint.yml`, `.swiftformat`, and `Makefile`**
-   - Status: Open — Phase 1.
+3. **[Architecture] Legacy `ObservableObject` / Combine across 7 types and 32 XCTest files**
+   - Migrated all state types to `@MainActor @Observable` (zero Combine) and all 32 unit test suites to Swift Testing (`@Suite`/`@Test`/`#expect`/`#require`), plus 5 new suites (111 tests in 40 suites).
 
-4. **[Architecture] Legacy `ObservableObject` / Combine across 7 types and 32 XCTest files**
-   - Status: Open — Phase 2.
+4. **[Assets] Empty `AppIcon.appiconset` and `AccentColor.colorset`**
+   - Generated custom radar-constellation icon (`AppIcon.appiconset` + `docs/assets/AppIcon-1024.png`) and adaptive teal `AccentColor` (Light `#0F766E`, Dark `#0EA6A4`).
 
-5. **[Assets] Empty `AppIcon.appiconset` and `AccentColor.colorset`**
-   - Status: Open — Phase 3 (icon generation started).
+5. **[Security / Code Quality] Force unwraps / force tries / unused dead code**
+   - Removed `try!` in `BonjourBrowseService`, force unwraps in `BonjourResolveService` & `SSHHostKeyService`, added `defer` process cleanup in `SSHHostKeyService`, cleared resolve state on `stop()`, decoded HTML entities in `HTTPFingerprinter`, removed dead methods in `ContentView` / `UnifiedScannerApp`, replaced per-view `DateFormatter` with `.formatted(date:time:)`, injected `OUILookup` & `clock` & `allowDocumentationRanges` in `SnapshotService`, and replaced unremoved observer with RAII `NotificationObserverToken`.
 
-6. **[Security / Code Quality] Force unwraps / force tries / `print()` logging / unused dead code**
-   - `BonjourBrowseService.swift` uses `try! NSRegularExpression(...)`.
-   - `BonjourResolveService.swift` uses `rawBuf.baseAddress!` and `hostname!`.
-   - `SSHHostKeyService.swift` uses `try await group.next()!`.
-   - `ContentView.swift` has unused `deviceListCompact`, `sheetContent`, `summaryFooter`, `dismissSheetSelection`.
-   - `UnifiedScannerApp.swift` has unused `restartDiscovery()`, duplicate `#if os(macOS)`/`#else` `SimplePingKitService()` branch, and ignores `UNIFIEDSCANNER_DISABLE_NETWORK_DISCOVERY` for ARP/port/HTTP/SSH services.
-   - `UnifiedDeviceDetail.swift` allocates a `DateFormatter` per view instance.
-   - `SnapshotService.swift` line 231 has `if true`, uses `Date()` instead of `clock.now` in `upsert`, swallows errors, uses `OUILookupService.shared` directly inside `sanitize(device:)` instead of injected lookup, and adds an unremoved `NotificationCenter` observer.
-   - `SnapshotService.swift` `shouldKeepIP` / `isLocalIPv4` duplicates IP parsing logic and ignores RFC-5737 doc IPs if used in demo fixtures.
-   - Status: Open — Phases 1–3.
+6. **[Tests] Parallel Swift Testing race on global `rulePipelineRegistry`**
+   - Added `pipeline:` and `ouiLookup:` override parameters to `ClassificationService.classify(...)`. Verified 3 consecutive parallel runs pass 111/111.
 
-7. **[UI / UX] Dark-only theme, overlapping footer, missing search/filter/sort, missing empty/error states, missing Settings About/version, non-macOS-native Settings Form**
-   - `SettingsView` applies `Theme.color(.textPrimary)` (white) inside a system `Form`, breaking Light Mode legibility.
-   - `SummaryFooterView` floats inside a `ZStack` over the bottom of `DeviceListView` without safe-area bottom inset, obscuring the last rows.
-   - `DeviceRowView` / `UnifiedDeviceDetail` lack `monospacedDigit()`, rich VoiceOver labels, copy buttons, search/filter/sort, and clean Light/Dark contrast.
-   - Status: Open — Phase 3.
+## Resolved in Round 2 (QA Round 1 Visual & Functional Fixes)
 
-8. **[Portability / Docs] `README.md` lists outdated Xcode 15 / Swift 5.9 prerequisites and `xcodebuild test -scheme UnifiedScannerTests` (scheme does not exist; only `UnifiedScanner` scheme exists)**
-   - Status: Open — Phase 3/4.
+7. **[Privacy / UI] `.emptyState` and `.disabledDiscovery` fell through to live `NetworkInfoService()`**
+   - Triggered iOS Location Services permission prompt and exposed a live LAN subnet in Round 1 captures (`iphone-empty-light.png`, `iphone-offline-dark.png`). Deleted both PNGs immediately.
+   - Fixed by routing `.demoFixtures`, `.emptyState`, and `.disabledDiscovery` to `NetworkInfoService(demoInterface: .demo(), demoWiFi: "Studio-Demo")` and `.offlineError` to `NetworkInfoService(forcesOffline: true)`.
+
+8. **[UI / Contrast] Active filter pill unreadable in Dark Mode (white text on light mint)**
+   - Fixed in `DeviceListView.swift`: active filter chip now uses `Color.accentColor` with white foreground text.
+
+9. **[UI / Clipping] Service pill text clipped mid-character (`"Homel"`) and crowded rows**
+   - Fixed with `PillFlowLayout` (`Layout` protocol) + `.lineLimit(1).fixedSize()` in `ServiceTagsView.swift`, and `maxVisible: 2` on `DeviceRowView.swift`.
+
+10. **[UI / Hierarchy] Duplicate device name title on iPad detail & missing form factor subtitle**
+    - Fixed `UnifiedDeviceDetail.swift` (`.navigationTitle("Device Details")` + inline display mode) and `UnifiedDeviceDetail+Sections.swift` (subtitle includes form factor).
+
+11. **[UI / Chrome] Floating footer harsh edge, mismatched iOS Settings tint, generic empty detail pane**
+    - Added gradient fade behind `SummaryFooterView`, `.tint(Color.accentColor)` on iOS Settings, `.monospacedDigit()` on iOS Snapshot/About values, `.accessibilityLabel` on macOS Settings toggle cards, and context-aware empty/offline detail placeholders in `ContentView+Layouts.swift`.
+
+12. **[QA / Tooling] `UnifiedScannerUITests` skipped in scheme & macOS `screencapture` blocked over SSH**
+    - Enabled `UnifiedScannerUITests` (`skipped = "NO"`) in `UnifiedScanner.xcscheme` and removed stray `" PING_INFO_LOG"` env var and empty launch arg.
+    - Added `MacSnapshotExporter.swift` offscreen 2× PNG renderer for `UNIFIEDSCANNER_SNAPSHOT_DIR`.
+
+13. **[UI / Network Status] Subnet readout lacked CIDR suffix & icons were ambiguous**
+    - `NetworkInfoService.networkDescription` now returns `cidrDescription` (e.g. `192.0.2.0/24`); `StatusSectionView` uses `network`, `laptopcomputer`/`iphone`, and `wifi`/`wifi.slash`.
+
+## Open Issues
+
+14. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
+    - `UnifiedScanner.entitlements` declares `com.apple.developer.networking.multicast`, `com.apple.developer.networking.wifi-info`, `com.apple.developer.icloud-container-identifiers` (empty), and `com.apple.developer.ubiquity-kvstore-identifier`.
+    - Documented in `NEEDS_HUMAN.md`; builds/tests use `CODE_SIGNING_ALLOWED=NO` until Apple Developer Portal capabilities are approved.
+
+15. **[Build / Warning] `Inject Git Version` phase emits "no outputs" warning**
+    - `xcodeproj target phase add-script` CLI lacks `--run-on-every-build`; we do not hand-edit `project.xcproj`. Accepted limitation; script writes only when changed.
+
+16. **[Portability / Docs] `README.md` lists outdated Xcode 15 / Swift 5.9 prerequisites and non-existent `-scheme UnifiedScannerTests`**
+    - Pending Phase 4 docs update after UI/QA rounds complete.

@@ -48,11 +48,25 @@ struct SettingsView: View {
 
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @State var selection: SettingsSection = .general
+    @State var selection: SettingsSection
     @State var editingTier: PortScanTier?
     @State var isPresentingAddTier = false
     @State var confirmClearDevices = false
     @Namespace private var sidebarSelection
+
+    init(
+        settings: AppSettings,
+        store: SnapshotService,
+        initialSection: SettingsSection = .general,
+        onPortsChanged: @escaping () -> Void,
+        onExportSnapshot: @escaping () -> Void
+    ) {
+        self.settings = settings
+        self.store = store
+        self.onPortsChanged = onPortsChanged
+        self.onExportSnapshot = onExportSnapshot
+        _selection = State(initialValue: initialSection)
+    }
 
     var body: some View {
         #if os(macOS)

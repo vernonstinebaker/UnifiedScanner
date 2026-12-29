@@ -5,11 +5,54 @@ import SwiftUI
     import AppKit
 #endif
 
+struct PillFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth, x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            usedWidth = max(usedWidth, x + size.width)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x + size.width > bounds.maxX, x > bounds.minX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
 struct DiscoveryPillsView: View {
     let sources: [DiscoverySource]
 
     var body: some View {
-        HStack(spacing: Theme.space(.sm)) {
+        PillFlowLayout(spacing: Theme.space(.xs)) {
             ForEach(sources, id: \.self) { source in
                 let style = Theme.discoveryStyle(for: source)
                 Text(style.title)
@@ -33,11 +76,9 @@ struct ServiceTagsView: View {
 
     var body: some View {
         let compilation = ServicePillCompiler.compile(services: services, maxVisible: maxVisible)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.space(.xs)) {
-                ForEach(compilation.pills) { pill in
-                    pillView(for: pill)
-                }
+        PillFlowLayout(spacing: 6) {
+            ForEach(compilation.pills) { pill in
+                pillView(for: pill)
             }
         }
     }
@@ -48,6 +89,8 @@ struct ServiceTagsView: View {
             Text(pill.label)
                 .font(Theme.Typography.tag)
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, Theme.space(.sm))
                 .padding(.vertical, Theme.space(.xs))
                 .background(Theme.color(.bgElevated), in: Capsule())
@@ -58,6 +101,8 @@ struct ServiceTagsView: View {
             let labelView = Text(pill.label)
                 .font(Theme.Typography.tag)
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, Theme.space(.sm))
                 .padding(.vertical, Theme.space(.xs))
                 .background(style.color.opacity(0.14), in: Capsule())
@@ -77,6 +122,8 @@ struct ServiceTagsView: View {
         } else {
             Text(pill.label)
                 .font(Theme.Typography.tag)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, Theme.space(.sm))
                 .padding(.vertical, Theme.space(.xs))
                 .background(Theme.color(.bgElevated), in: Capsule())

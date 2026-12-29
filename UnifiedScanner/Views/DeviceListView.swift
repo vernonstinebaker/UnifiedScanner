@@ -106,7 +106,7 @@ struct DeviceListView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    isActive ? Theme.color(.accentPrimary) : Theme.color(.bgCard),
+                    isActive ? Color.accentColor : Theme.color(.bgCard),
                     in: Capsule()
                 )
                 .foregroundStyle(isActive ? Color.white : Theme.color(.textSecondary))

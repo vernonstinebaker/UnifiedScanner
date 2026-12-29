@@ -207,7 +207,7 @@ final class NetworkInfoService: NSObject, NetworkStatusProviding {
 
     var networkDescription: String {
         guard let detail = interface else { return "No active network" }
-        return detail.networkAddressOnly
+        return detail.cidrDescription
     }
 
     var ipDescription: String {

@@ -40,14 +40,14 @@ final class StatusDashboardViewModel {
     }
 
     var statusItems: [StatusItem] {
-        [
-            StatusItem(id: "network", icon: "globe", value: networkProvider.networkDescription, usesMono: true),
-            StatusItem(
-                id: "ip",
-                icon: "dot.radiowaves.left.and.right",
-                value: networkProvider.ipDescription,
-                usesMono: true
-            ),
+        #if os(macOS)
+            let hostIcon = "laptopcomputer"
+        #else
+            let hostIcon = "iphone"
+        #endif
+        return [
+            StatusItem(id: "network", icon: "network", value: networkProvider.networkDescription, usesMono: true),
+            StatusItem(id: "ip", icon: hostIcon, value: networkProvider.ipDescription, usesMono: true),
             StatusItem(
                 id: "wifi",
                 icon: isOffline ? "wifi.slash" : "wifi",

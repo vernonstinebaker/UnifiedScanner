@@ -54,9 +54,12 @@ struct UnifiedScannerApp: App {
         _snapshotStore = State(initialValue: store)
 
         let netInfo = switch mode {
-        case .demoFixtures: NetworkInfoService(demoInterface: .demo(), demoWiFi: "Studio-Demo")
-        case .offlineError: NetworkInfoService(forcesOffline: true)
-        default: NetworkInfoService()
+        case .demoFixtures, .emptyState, .disabledDiscovery:
+            NetworkInfoService(demoInterface: .demo(), demoWiFi: "Studio-Demo")
+        case .offlineError:
+            NetworkInfoService(forcesOffline: true)
+        case .live:
+            NetworkInfoService()
         }
         _networkInfo = State(initialValue: netInfo)
     }
@@ -78,7 +81,18 @@ struct UnifiedScannerApp: App {
                 showSettingsFromMenu: $showSettingsFromMenu
             )
             .preferredColorScheme(resolvedColorScheme)
-            .onAppear { startDiscoveryIfNeeded() }
+            .onAppear {
+                #if os(macOS)
+                    if
+                        let snapshotDir = ProcessInfo.processInfo.environment["UNIFIEDSCANNER_SNAPSHOT_DIR"],
+                        !snapshotDir.isEmpty
+                    {
+                        MacSnapshotExporter.runIfRequested()
+                        return
+                    }
+                #endif
+                startDiscoveryIfNeeded()
+            }
             .environment(appEnvironment)
             #if os(macOS)
                 .frame(minWidth: 780, minHeight: 520)

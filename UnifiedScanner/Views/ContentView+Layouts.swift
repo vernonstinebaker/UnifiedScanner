@@ -33,7 +33,14 @@ extension ContentView {
                 SummaryFooterView(deviceCount: deviceCount, onlineCount: onlineCount, serviceCount: serviceCount)
                     .padding(.horizontal, Theme.space(.lg))
                     .padding(.bottom, Theme.space(.sm))
-                    .padding(.top, 4)
+                    .padding(.top, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot).opacity(0.95)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
             }
             .background(Theme.color(.bgRoot))
             .navigationTitle("Devices")
@@ -77,7 +84,14 @@ extension ContentView {
                 SummaryFooterView(deviceCount: deviceCount, onlineCount: onlineCount, serviceCount: serviceCount)
                     .padding(.horizontal, Theme.space(.md))
                     .padding(.bottom, Theme.space(.sm))
-                    .padding(.top, 4)
+                    .padding(.top, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [Theme.color(.bgRoot).opacity(0), Theme.color(.bgRoot).opacity(0.95)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
             }
             .background(Theme.color(.bgRoot))
             .navigationTitle("Devices")
@@ -98,6 +112,18 @@ extension ContentView {
                 ContentUnavailableView("Device Not Found", systemImage: "questionmark.circle")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.color(.bgRoot))
+            } else if store.devices.isEmpty {
+                ContentUnavailableView(
+                    statusViewModel.isOffline ? "Waiting for Network" : "Ready to Scan",
+                    systemImage: statusViewModel.isOffline ? "wifi.slash" : "dot.radiowaves.left.and.right",
+                    description: Text(
+                        statusViewModel.isOffline
+                            ? "Connect to a local network to discover hosts and services."
+                            : "Discovered devices will appear in the sidebar and open here."
+                    )
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.color(.bgRoot))
             } else {
                 ContentUnavailableView(
                     "Select a Device",
@@ -133,6 +159,13 @@ extension ContentView {
         selectFirstDeviceIfNeeded()
         if ProcessInfo.processInfo.environment["UNIFIEDSCANNER_OPEN_SETTINGS"] == "1" {
             showSettingsFromMenu = true
+        } else if
+            isCompact,
+            ProcessInfo.processInfo.environment["UNIFIEDSCANNER_OPEN_FIRST_DETAIL"] == "1",
+            let first = store.devices.first
+        {
+            selectedDeviceID = first.id
+            sheetDeviceSnapshot = first
         }
     }
 

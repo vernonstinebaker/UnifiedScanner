@@ -63,8 +63,12 @@ import SwiftUI
                     }
 
                     Section("Snapshot") {
-                        LabeledContent("Devices", value: "\(store.devices.count)")
-                        LabeledContent("Online", value: "\(store.devices.filter(\.isOnline).count)")
+                        LabeledContent("Devices") {
+                            Text("\(store.devices.count)").monospacedDigit()
+                        }
+                        LabeledContent("Online") {
+                            Text("\(store.devices.filter(\.isOnline).count)").monospacedDigit()
+                        }
                         if let exportText = exportJSONString() {
                             ShareLink(item: exportText, preview: SharePreview("UnifiedScanner Snapshot")) {
                                 Label("Export JSON Snapshot", systemImage: "square.and.arrow.up")
@@ -76,7 +80,11 @@ import SwiftUI
                     }
 
                     Section("About") {
-                        LabeledContent("Version", value: AppVersionInfo.current.displayString)
+                        LabeledContent("Version") {
+                            Text(AppVersionInfo.current.displayString)
+                                .font(.footnote.monospaced())
+                                .monospacedDigit()
+                        }
                         LabeledContent("License", value: "MIT")
                         Text("Discovery runs locally on your device. No analytics or telemetry are transmitted.")
                             .font(.footnote)
@@ -84,6 +92,7 @@ import SwiftUI
                     }
                 }
                 .navigationTitle("Settings")
+                .tint(Color.accentColor)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }

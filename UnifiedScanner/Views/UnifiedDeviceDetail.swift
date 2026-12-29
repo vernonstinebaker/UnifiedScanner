@@ -39,23 +39,26 @@ struct UnifiedDeviceDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.color(.bgRoot))
-        .navigationTitle(primaryTitle)
-        .overlay(alignment: .bottom) {
-            if let feedbackMessage {
-                Label(feedbackMessage, systemImage: "checkmark.circle.fill")
-                    .font(Theme.Typography.caption)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay { Capsule().strokeBorder(Theme.color(.separator), lineWidth: 1) }
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        .navigationTitle("Device Details")
+        #if !os(macOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
+            .overlay(alignment: .bottom) {
+                if let feedbackMessage {
+                    Label(feedbackMessage, systemImage: "checkmark.circle.fill")
+                        .font(Theme.Typography.caption)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Theme.color(.separator), lineWidth: 1) }
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .onChange(of: inputDevice) { _, updated in viewModel.update(device: updated) }
-        .sheet(isPresented: $isPresentingRename) {
-            RenameDeviceSheet(currentName: draftName) { newName in onRename?(newName) }
-        }
+            .onChange(of: inputDevice) { _, updated in viewModel.update(device: updated) }
+            .sheet(isPresented: $isPresentingRename) {
+                RenameDeviceSheet(currentName: draftName) { newName in onRename?(newName) }
+            }
     }
 
     func showFeedback(_ message: String) {
