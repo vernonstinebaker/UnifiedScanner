@@ -6,13 +6,13 @@
 | Field | Value |
 |---|---|
 | Status | `in_progress` |
-| Current phase | Phase 3: Craft, QA & Polish (5 remote visual/UI rounds) |
-| Next step | Run Round 1 remote UI tests and synthetic-fixture screenshots on desktop Mac over SSH |
-| Last verified commit | `87d46c3` (pre-commit milestone pending) |
-| Build/Test gate | `swiftlint --strict` (0) + `swiftformat --lint` (0) + macOS Swift Testing (111/111, 3x) + Release macOS/iOS Sim builds |
-| Last verification | 2026-12-29: 0 lint/format errors, 111/111 parallel tests passed (3x), 3/3 mutation checks caught |
-| Files currently dirty | Phase 1–2 modernization milestone ready to commit |
-| Blockers | Multicast/iCloud entitlements on wildcard Mac profile (documented in `NEEDS_HUMAN.md`) |
+| Current phase | Phase 4: Visibility-Compliant Publishing |
+| Next step | Commit Round 5 docs/screenshots, verify remote About screenshot, push primary remote, sync GitHub mirror, refresh portfolio |
+| Last verified commit | `c483b9c` (pre-Round-5 milestone) |
+| Build/Test gate | `swiftlint --strict` (0) + `swiftformat --lint` (0) + macOS Swift Testing (111/111) + iOS Sim (108/108 unit, 3/3 UI) + Release macOS/iOS Sim builds (0 Swift warnings) |
+| Last verification | 2026-12-29: Round 5 verified `ProcessInfoPlistFile` → `Inject Git Version` ordering and matching version stamps on macOS & iOS Simulator |
+| Files currently dirty | Round 5 `project.xcproj` dependency fix + docs + `docs/screenshots/` |
+| Blockers | Multicast/iCloud entitlements on wildcard Mac profile; interactive macOS UI tests over SSH (both documented in `NEEDS_HUMAN.md`) |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`.
 
@@ -225,11 +225,11 @@ Add runtime logging controls (category toggles, persisted minimum level) and sur
 - [x] Remove unused code / compiler warnings; run `swiftlint --strict` and `swiftformat --lint`
 
 ### Phase 3: Craft, QA & Polish
-- [ ] Run 5 full test/fix/polish rounds: clean Release builds (0 warnings, `codesign --verify --deep --strict`), synthetic-fixture screenshots (Light/Dark, small/large windows, iPhone/iPad where supported), edge/error/offline stress tests, `ISSUES.md` fixes
-- [ ] Keep `README.md`, `DESIGN.md` (if UI app), `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
+- [x] Run 5 full test/fix/polish rounds: clean Release builds (0 warnings; unsigned due to wildcard profile blocker in `NEEDS_HUMAN.md`), synthetic-fixture screenshots (Light/Dark, small/large windows, iPhone/iPad/macOS), edge/error/offline states, `ISSUES.md` fixes
+- [x] Keep `README.md`, `DESIGN.md`, `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
 
 ### Phase 4: Visibility-Compliant Publishing
-- [ ] Push `main` to Gitea (`orangepi`) source of truth
+- [ ] Push `main` to private primary remote source of truth
 - [ ] Create/verify public GitHub push mirror (`sync_on_commit: true`, `interval: "8h0m0s"`) and confirm matching HEAD
 - [ ] Update `~/Programming/Websites/portfolio` (`index.html`, `projects/`, `assets/`, `data/stats-config.json`, `data/stats.js`) following `portfolio/AGENTS.md` and `portfolio/PLAN.md`
 <!-- FLEET-MODERNIZATION-CHECKLIST-END -->

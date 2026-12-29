@@ -20,3 +20,6 @@ Items requiring human action, Apple Developer account approval, or physical hard
      - macOS Local Network & Location Services prompts + Wi-Fi SSID display + ARP table discovery + live `ssh-keyscan` / HTTP fingerprinting.
      - iOS/iPadOS Local Network & Location Services prompts + live ICMP ping sweep (`SimplePingKit`) + Bonjour/mDNS resolution across real devices.
      - iCloud Key-Value Store sync across two Apple devices signed into the same Apple ID.
+6. **Interactive macOS `UnifiedScannerUITests` Verification**
+   - `UnifiedScannerUITests` (`testDemoLaunchShowsDevicesAndDetail`, `testEmptyStateShowsGuidance`, `testOfflineStateShowsBanner`) passed on iOS Simulator (3/3), and macOS offscreen 2× snapshots render all 11 screens/states cleanly.
+   - Running macOS `UnifiedScannerUITests` (`testMacSettingsPortTierAddAndDelete`) over headless SSH stalled waiting for an interactive GUI/Accessibility session. Run `xcodebuild test -project UnifiedScanner.xcodeproj -scheme UnifiedScanner -destination 'platform=macOS' -only-testing:UnifiedScannerUITests CODE_SIGNING_ALLOWED=NO` interactively in Xcode or a logged-in desktop session to confirm macOS UI automation end to end.

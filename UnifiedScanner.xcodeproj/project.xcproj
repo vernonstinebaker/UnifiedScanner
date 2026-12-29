@@ -47,6 +47,10 @@
         {
           "kind": "script",
           "name": "Inject Git Version",
+          "log-environment-variables": true,
+          "input-paths": [
+            "$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)",
+          ],
           "shell": "/bin/sh",
           "script": [
             "set -e",
@@ -70,6 +74,7 @@
             "setkey CFBundleShortVersionString string \"$VERSION\"",
             "setkey CFBundleVersion string \"$BUILD\"",
             "setkey GitCommit string \"$COMMIT\"",
+            "",
           ],
         },
       ],

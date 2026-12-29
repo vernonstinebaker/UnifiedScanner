@@ -79,17 +79,20 @@
 21. **[QA / Isolation] Shared remote `iPhone 17 Pro Max` simulator collided with a concurrent session (`KnowYourTeam`) during Round 3 capture**
     - Deleted contaminated `iphone-offline-dark.png` immediately and switched iPhone QA captures to a dedicated unused simulator UDID (`iOS 27.3` or free device).
 
-## Open Issues
+## Resolved in Round 5 (Final Release & Build-Phase Verification)
 
-22. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
+22. **[Build / Versioning] `Inject Git Version` ran before `ProcessInfoPlistFile` on Xcode 27.0, resetting `About` to `1.0 (1, unknown)`**
+    - Replaced script build phase via `xcodeproj target phase remove` + `add-script --input '$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)'` and canonicalized with `xcprojformatter --update`.
+    - Verified `ProcessInfoPlistFile` executes strictly before `Inject Git Version` on both macOS and iOS Simulator Release builds (`Scripts/check_version.sh` matches on both platforms).
+
+## Open Issues (Human-Gated / Accepted)
+
+23. **[Build / Signing] Mac Team Provisioning Profile missing Multicast Networking & iCloud entitlements**
     - `UnifiedScanner.entitlements` declares `com.apple.developer.networking.multicast`, `com.apple.developer.networking.wifi-info`, `com.apple.developer.icloud-container-identifiers` (empty), and `com.apple.developer.ubiquity-kvstore-identifier`.
     - Documented in `NEEDS_HUMAN.md`; builds/tests use `CODE_SIGNING_ALLOWED=NO` until Apple Developer Portal capabilities are approved.
 
-19. **[Build / Warning] `Inject Git Version` phase emits "no outputs" warning**
+24. **[Build / Warning] `Inject Git Version` phase emits "no outputs" warning**
     - `xcodeproj target phase add-script` CLI lacks `--run-on-every-build`; we do not hand-edit `project.xcproj`. Accepted limitation; script writes only when changed.
 
-20. **[Portability / Docs] `README.md` lists outdated Xcode 15 / Swift 5.9 prerequisites and non-existent `-scheme UnifiedScannerTests`**
-    - Pending Phase 4 docs update after UI/QA rounds complete.
-
-21. **[QA / Remote] macOS `UnifiedScannerUITests` timed out headless over SSH**
-    - `xcodebuild test -only-testing:UnifiedScannerUITests` on macOS stalled over SSH without an active GUI Accessibility session; iOS Simulator unit + UI tests and macOS offscreen 2× snapshots run cleanly. Document macOS interactive UI test execution in `NEEDS_HUMAN.md` if still blocked.
+25. **[QA / Remote] macOS `UnifiedScannerUITests` timed out headless over SSH**
+    - iOS Simulator unit (108/108) and UI (3/3) tests passed, and macOS offscreen 2× snapshots render all 11 screens/states cleanly. Documented interactive macOS UI test step in `NEEDS_HUMAN.md`.
