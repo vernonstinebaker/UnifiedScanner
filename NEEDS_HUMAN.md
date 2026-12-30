@@ -10,10 +10,6 @@ Items requiring human action, Apple Developer account approval, or physical hard
 3. **App Store Connect / TestFlight / Physical Device Deployment**
    - Release builds are verified for macOS and iOS Simulator. Physical iPhone/iPad deployment, App Store Connect upload, and notarization require human confirmation and Apple Developer portal entitlements above.
 
-## Public Dependency Mirror
-4. **Mirror `SimplePingKit` to GitHub (Optional for Public External Builds)**
-   - `UnifiedScanner.xcodeproj/project.xcproj` currently points to a private LAN repository URL for `SimplePingKit` (`vernonstinebaker/SimplePingKit` does not yet exist on GitHub). Publishing a public GitHub mirror of `SimplePingKit` and updating the package URL will allow third-party clones outside the local network to resolve dependencies out of the box.
-
 ## Live Hardware / LAN Verification
 5. **Real LAN Discovery & Permissions**
    - Automated QA rounds run against deterministic synthetic fixtures with live discovery disabled. Please manually verify on real hardware:
